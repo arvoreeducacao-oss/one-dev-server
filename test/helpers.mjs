@@ -16,9 +16,19 @@ export const until = async (check, what, most = 8000) => {
   throw new Error(`waited too long: ${what}`)
 }
 
+const endings = new WeakMap()
+
+export const atEnd = (t, ending) => {
+  if (!endings.has(t)) {
+    endings.set(t, [])
+    t.after(async () => { for (const one of endings.get(t).toReversed().sort((x, y) => x.last - y.last)) await one.ending() })
+  }
+  endings.get(t).push(ending)
+}
+
 export const tempFolder = (t) => {
   const dir = realpathSync(mkdtempSync(join(tmpdir(), 'ods-')))
-  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  atEnd(t, { last: 1, ending: () => rmSync(dir, { recursive: true, force: true, maxRetries: 3 }) })
   return dir
 }
 
@@ -57,7 +67,7 @@ export const project = (dir, { name = 'shop', plan = {} } = {}) => {
 export const gateFor = async (t, settings = {}, more = {}) => {
   const at = places(join(tempFolder(t), 'home'))
   const gate = await openGate({ at, settings: { port: 0, sleepAfterMinutes: 10, sleepWithTabMinutes: 10, mostAwake: 4, ...settings }, tell: () => {}, sweepEvery: 40, ...more })
-  t.after(gate.close)
+  atEnd(t, { last: 0, ending: gate.close })
   return Object.assign(gate, { at })
 }
 

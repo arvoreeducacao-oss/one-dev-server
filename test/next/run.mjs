@@ -12,6 +12,7 @@ const ods = (cwd, ...args) => execFileSync(process.execPath, [CLI, ...args], { c
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const began = Date.now()
 const say = (text) => console.log(`${((Date.now() - began) / 1000).toFixed(1).padStart(6)} s  ${text}`)
+const heading = (page) => page.textContent('h1', { timeout: 1000 }).catch(() => '')
 const until = async (check, what, most = 60_000) => {
   for (const end = Date.now() + most; Date.now() < end; await wait(200)) if (await check()) return
   throw new Error(`waited too long: ${what}`)
@@ -20,7 +21,7 @@ const until = async (check, what, most = 60_000) => {
 const first = join(root, 'one')
 mkdirSync(join(first, 'app'), { recursive: true })
 mkdirSync(join(root, 'home'))
-writeFileSync(join(root, 'home/settings.json'), JSON.stringify({ port: 4400, mostAwake: 3, sleepAfterMinutes: 0.25, sleepWithTabMinutes: 0.25 }))
+writeFileSync(join(root, 'home/settings.json'), JSON.stringify({ port: 4400, mostAwake: 3, sleepAfterMinutes: 0.15, sleepWithTabMinutes: 0.15 }))
 writeFileSync(join(first, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: process.env.NEXT_VERSION || 'latest', react: 'latest', 'react-dom': 'latest' } }))
 writeFileSync(join(first, 'app/layout.js'), 'export default function Layout({ children }) { return <html lang="en"><body>{children}</body></html> }\n')
 writeFileSync(join(first, 'app/button.js'), `'use client'
@@ -41,6 +42,7 @@ const names = ['one', 'two', 'three', 'four']
 for (const name of names.slice(1)) cpSync(first, join(root, name), { recursive: true, verbatimSymlinks: true })
 for (const name of names) writeFileSync(join(root, name, 'app/page.js'), readFileSync(join(first, 'app/page.js'), 'utf8').replace(/copy \w+/, `copy ${name}`))
 
+const trail = []
 const { chromium } = await import('playwright-core')
 const browser = await chromium.launch({ channel: 'chrome' })
 const list = () => JSON.parse(ods(root, 'ls', '--json'))
@@ -52,7 +54,13 @@ try {
   assert.equal(urls[0], 'http://one.demo.localhost:4400')
   const open = async (at) => {
     const page = await browser.newPage()
-    page.on('pageerror', (error) => say(`page error in ${names[at]}: ${error.message}`))
+    const note = (text) => trail.push(`${((Date.now() - began) / 1000).toFixed(1)} ${names[at]} ${text}`)
+    page.on('pageerror', (error) => note(`error ${error.message}`))
+    page.on('console', (message) => note(`console ${message.text().slice(0, 200)}`))
+    page.on('websocket', (socket) => { note(`live ${socket.url()}`); socket.on('close', () => note('live closed')) })
+    page.on('request', (one) => { if (['document', 'fetch'].includes(one.resourceType())) note(`${one.method()} ${one.url()}`) })
+    page.on('response', (one) => { if (['document', 'fetch'].includes(one.request().resourceType())) note(`${one.status()} ${one.url()}`) })
+    page.on('requestfailed', (one) => note(`failed ${one.url()} ${one.failure()?.errorText}`))
     await page.goto(urls[at], { timeout: 120_000 })
     assert.equal(await page.textContent('h1'), `copy ${names[at]}`)
     return page
@@ -66,7 +74,7 @@ try {
   await until(async () => { await page.click('#count'); return /count [1-9]/.test(await page.textContent('#count')) }, 'the page is alive')
   const before = await page.textContent('#count')
   writeFileSync(join(first, 'app/page.js'), readFileSync(join(first, 'app/page.js'), 'utf8').replace('copy one', 'copy one edited'))
-  await until(async () => await page.textContent('h1') === 'copy one edited', 'the edit reaches the page')
+  await until(async () => await heading(page) === 'copy one edited', 'the edit reaches the page')
   assert.equal(await page.textContent('#count'), before)
   assert.equal(await pages[1].textContent('h1'), 'copy two')
   say('an edit reached only its own page, without a reload')
@@ -85,7 +93,7 @@ try {
   await until(() => stateOf('one').state === 'awake', 'a click wakes the copy')
   say(`a click woke the copy in ${((Date.now() - back) / 1000).toFixed(1)} s`)
   writeFileSync(join(first, 'app/page.js'), readFileSync(join(first, 'app/page.js'), 'utf8').replace('one edited', 'one again'))
-  await until(async () => (await page.textContent('h1').catch(() => '')) === 'copy one again', 'live reload came back after sleep')
+  await until(async () => (await heading(page)) === 'copy one again', 'live reload came back after sleep', 25_000)
   say('live reload came back by itself')
   show()
 
@@ -94,6 +102,7 @@ try {
   say('four copies opened, never more than three awake')
   show()
 } catch (error) {
+  console.error(trail.slice(-60).join('\n'))
   for (const name of names) try { console.error(`--- ${name}\n${ods(join(root, name), 'logs')}`) } catch {}
   console.error(readFileSync(join(root, 'home/gate.log'), 'utf8'))
   throw error

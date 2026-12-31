@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { freePort } from '../src/runner.mjs'
-import { get, isAlive, project, tempFolder, until } from './helpers.mjs'
+import { atEnd, get, isAlive, project, tempFolder, until } from './helpers.mjs'
 
 const CLI = fileURLToPath(new URL('../src/cli.mjs', import.meta.url))
 
@@ -18,7 +18,7 @@ const setUp = async (t) => {
   const ods = (cwd, ...args) => new Promise((done) => {
     execFile(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, ONE_DEV_SERVER_HOME: home } }, (error, out, err) => done({ code: error?.code || 0, out: out.trim(), err: err.trim() }))
   })
-  t.after(() => ods(root, 'stop'))
+  atEnd(t, { last: 0, ending: () => ods(root, 'stop') })
   return { root, home, port, ods }
 }
 
