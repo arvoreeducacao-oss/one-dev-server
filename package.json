@@ -1,0 +1,15 @@
+{
+  "name": "one-dev-server",
+  "version": "0.1.0",
+  "private": true,
+  "description": "One address for every copy of a project. A copy wakes when it is opened and sleeps when nobody looks.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": { "ods": "./src/cli.mjs" },
+  "files": ["src", "skills", "README.md", "LICENSE"],
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test --test-concurrency=4 test/*.test.mjs",
+    "test:next": "node test/next/run.mjs"
+  }
+}

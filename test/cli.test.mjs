@@ -1,0 +1,73 @@
+import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
+import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { test } from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { freePort } from '../src/runner.mjs'
+import { get, isAlive, project, tempFolder, until } from './helpers.mjs'
+
+const CLI = fileURLToPath(new URL('../src/cli.mjs', import.meta.url))
+
+const setUp = async (t) => {
+  const root = tempFolder(t)
+  const home = join(root, 'home')
+  const port = await freePort()
+  mkdirSync(home)
+  writeFileSync(join(home, 'settings.json'), JSON.stringify({ port }))
+  const ods = (cwd, ...args) => new Promise((done) => {
+    execFile(process.execPath, [CLI, ...args], { cwd, env: { ...process.env, ONE_DEV_SERVER_HOME: home } }, (error, out, err) => done({ code: error?.code || 0, out: out.trim(), err: err.trim() }))
+  })
+  t.after(() => ods(root, 'stop'))
+  return { root, home, port, ods }
+}
+
+test('up prints the address, ls shows it and stop closes everything', async (t) => {
+  const { root, home, port, ods } = await setUp(t)
+  const dir = project(join(root, 'cart'))
+  const [one, two] = await Promise.all([ods(dir, 'up'), ods(dir, 'up')])
+  assert.deepEqual([one.out, two.out], Array(2).fill(`http://cart.shop.localhost:${port}`))
+  const { pid } = (await get({ port }, 'cart.shop.localhost')).json()
+  const [shown] = JSON.parse((await ods(dir, 'ls', '--json')).out)
+  assert.equal(shown.state, 'awake')
+  assert.match((await ods(dir, 'ls')).out, /cart\.shop\s+awake\s+\d+ MB/)
+  assert.match((await ods(dir, 'logs')).out, /starting on port/)
+  assert.equal(statSync(join(home, 'gate.sock')).mode & 0o077, 0)
+  await ods(dir, 'stop')
+  assert.equal(isAlive(pid), false)
+  assert.equal((await ods(dir, 'sleep')).code, 1)
+})
+
+test('a gate that was killed leaves nothing behind for the next one', async (t) => {
+  const { root, port, ods } = await setUp(t)
+  const dir = project(join(root, 'cart'))
+  await ods(dir, 'up')
+  const { pid } = (await get({ port }, 'cart.shop.localhost')).json()
+  const { pid: gate } = JSON.parse(await new Promise((done) => execFile('sh', ['-c', `curl -s --unix-socket "${join(root, 'home/gate.sock')}" -X POST http://gate/about`], (_, out) => done(out))))
+  process.kill(gate, 'SIGKILL')
+  await until(() => !isAlive(gate), 'the gate is gone')
+  assert.equal(isAlive(pid), true)
+  await ods(dir, 'up')
+  await until(() => !isAlive(pid), 'the server left behind is gone')
+  assert.equal((await get({ port }, 'cart.shop.localhost')).status, 200)
+})
+
+test('a folder that is not a project gets a clear answer', async (t) => {
+  const { root, ods } = await setUp(t)
+  mkdirSync(join(root, 'plain'))
+  writeFileSync(join(root, 'plain/package.json'), JSON.stringify({ name: 'plain' }))
+  const said = await ods(join(root, 'plain'), 'up')
+  assert.equal(said.code, 1)
+  assert.match(said.err, /oneDevServer/)
+})
+
+test('a port in use is said by name', async (t) => {
+  const { root, home, port, ods } = await setUp(t)
+  const { createServer } = await import('node:net')
+  const other = createServer().listen(port, '127.0.0.1')
+  t.after(() => other.close())
+  const said = await ods(project(join(root, 'cart')), 'up')
+  assert.equal(said.code, 1)
+  assert.match(said.err, new RegExp(`port ${port} is already in use`))
+  assert.match(readFileSync(join(home, 'gate.log'), 'utf8'), /already in use/)
+})
