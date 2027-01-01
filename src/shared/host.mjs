@@ -17,7 +17,6 @@ const MANY = 200
 const KEEP_AFTER_MS = 3000
 const SWEEP_AFTER_MS = 120_000
 const OPEN_MOST_MS = 90_000
-const APART_MS = 1000
 
 const { source, main, base, root, next, options, out, port, door, link, first } = JSON.parse(process.env.ONE_DEV_SERVER_SHARED)
 delete process.env.ONE_DEV_SERVER_SHARED
@@ -83,34 +82,46 @@ const keep = () => {
 
 const versionsIn = (name) => store.everyFileOf(name, beside).map(({ label, path }) => `${label}/${path}`)
 
-const unsure = new Set()
-let isStyling = false
-let wroteAt = 0
+const doubts = new Map()
+const wroteAt = new Map()
 
-const tellWrite = async (door, names, began) => {
-  wroteAt = Date.now()
-  return Boolean((await callIfOpen(door, { copies: names, from: began, to: wroteAt }))?.isCrossed)
+const tellWrite = async (door, names, { near, own, touched }, began) => {
+  const to = Date.now()
+  for (const place of touched) wroteAt.set(place, to)
+  return Boolean((await callIfOpen(door, { copies: names, near, own, touched, from: began, to }))?.isCrossed)
 }
 
-const styleAgain = async () => {
-  while (unsure.size) {
-    const lastAt = wroteAt
-    await callIfOpen('/quiet', {})
+const addTo = (doubt, { styles, scans }) => {
+  for (const place of styles) doubt.styles.add(place)
+  for (const place of scans) doubt.scans.add(place)
+}
+
+const settle = async (name, doubt) => {
+  while (doubt.styles.size + doubt.scans.size) {
+    if (!store.copies.has(name)) break
+    const { near, own } = store.nearby(name)
+    const last = () => own.map((place) => wroteAt.get(place)).join()
+    const before = last()
+    await callIfOpen('/quiet', { near, own })
     await inLine(async () => {
-      if (wroteAt !== lastAt) return
-      const places = [...unsure]
-      unsure.clear()
+      if (!store.copies.has(name) || last() !== before) return
+      const again = { styles: [...doubt.styles], scans: [...doubt.scans] }
+      doubt.styles.clear()
+      doubt.scans.clear()
       const began = Date.now()
-      if (await tellWrite('/restyled', store.styleAgain(places), began)) for (const place of places) unsure.add(place)
+      const names = store.styleAgain(name, again)
+      if (await tellWrite('/restyled', names, store.takeWrite(name), began)) addTo(doubt, again)
     })
   }
+  doubts.delete(name)
 }
 
-const doubt = (places) => {
-  for (const place of places) unsure.add(place)
-  if (isStyling || !unsure.size) return
-  isStyling = true
-  styleAgain().catch((error) => tell(error.message)).finally(() => { isStyling = false })
+const doubtIn = (name, { styles, own: scans }) => {
+  if (!styles.length && !scans.length) return
+  if (doubts.has(name)) return addTo(doubts.get(name), { styles, scans })
+  const doubt = { styles: new Set(styles), scans: new Set(scans) }
+  doubts.set(name, doubt)
+  settle(name, doubt).catch((error) => { doubts.delete(name); tell(error.message) })
 }
 
 const weave = async (copy) => {
@@ -121,10 +132,12 @@ const weave = async (copy) => {
   copy.changed = null
   if (paths?.length === 0) return
   const began = Date.now()
-  const isClose = began - wroteAt < APART_MS
   const said = await store.sync(copy.name, copy.dir, paths)
-  const styles = said.written + said.moved + said.routes ? store.takeStyles(now && copy.name) : []
-  if (said.written + said.moved + said.routes && (await tellWrite('/edited', now ? [copy.name] : [], began) || isClose || (now && said.written > 1))) doubt(styles)
+  if (said.written + said.moved + said.routes) {
+    const wrote = store.takeWrite(copy.name)
+    const isCrossed = await tellWrite('/edited', now ? [copy.name] : [], wrote, began)
+    if (isCrossed || (now && said.written > 1)) doubtIn(copy.name, now ? wrote : { ...wrote, styles: [] })
+  }
   const versions = versionsIn(copy.name)
   if (copy.versions !== versions.join()) {
     copy.versions = versions.join()
@@ -156,6 +169,7 @@ const leave = async (name) => {
   copy.unwatch()
   clearTimeout(copy.soon)
   if (!store.leave(name)) return
+  await tellWrite('/edited', [], store.takeWrite(name), Date.now())
   app.close(name)
   await callIfOpen('/routes', {})
   tell(`${name} left`)

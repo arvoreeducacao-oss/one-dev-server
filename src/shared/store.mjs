@@ -2,9 +2,11 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { dirname, join, relative } from 'node:path'
 import { HAS_IMPORTS } from './imports.mjs'
 import { createReader, nameTrees, sumOf } from './project.mjs'
-import { isTailwindEntry, withSources } from './tailwind.mjs'
+import { isTailwindEntry, scannedFrom, withSources } from './tailwind.mjs'
 
 const STYLE = /^v\/(.+\.(?:css|scss|less))$/
+const EVERY_COPY = /\/\*\//
+const POKE = 'one-dev-server.html'
 const same = (one, other) => one.length === other.length && one.every((value, at) => value.aim === other[at].aim && value.kind === other[at].kind)
 const wayFrom = (from, to) => { const way = relative(dirname(from), to); return way.startsWith('.') ? way : `./${way}` }
 
@@ -17,9 +19,12 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
   const made = new Set()
   const entries = new Map()
   const restyled = new Set()
+  const touched = new Set()
   const rounds = new Map()
   const placeOf = (label, path) => `${label}/${path}`
   const keyOf = (path, tree) => `${path}@${tree}`
+
+  const touch = (path) => { const [top, label] = path.split('/'); if (top === 'v') touched.add(label) }
 
   const put = (path, body) => {
     const sum = sumOf(Buffer.from(body))
@@ -29,6 +34,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
     if (!made.has(dirname(at))) { mkdirSync(dirname(at), { recursive: true }); made.add(dirname(at)) }
     writeFileSync(at, body)
     written.set(path, sum)
+    touch(path)
     const [, place] = STYLE.exec(path) ?? []
     if (place) restyled.add(place)
     return true
@@ -37,6 +43,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
   const drop = (path) => {
     rmSync(join(out, path), { force: true })
     written.delete(path)
+    touch(path)
     rounds.delete(path.slice(2))
   }
 
@@ -63,7 +70,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
 
   const dress = (file, text) => {
     const place = placeOf(file.label, file.path)
-    entries.set(place, file.path)
+    entries.set(place, { path: file.path, way: scannedFrom(text), isWide: EVERY_COPY.test(text) })
     const labels = [...new Set([...users.get(place)].flatMap((name) => [...labelsOf(name)]))].sort()
     const from = join(out, 'v', place)
     for (const label of labels) mkdirSync(join(out, 'v', label), { recursive: true })
@@ -91,7 +98,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
   }
 
   const dressAgain = () => {
-    for (const [place, path] of entries) {
+    for (const [place, { path }] of entries) {
       const [name] = users.get(place) ?? []
       if (name === undefined) { entries.delete(place); continue }
       const copy = copies.get(name)
@@ -99,28 +106,46 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
     }
   }
 
-  const takeStyles = (name) => {
-    const places = new Set(restyled)
-    if (name) for (const place of entries.keys()) if (users.get(place)?.has(name)) places.add(place)
-    restyled.clear()
-    return [...places]
+  const entriesOf = (name) => [...entries.keys()].filter((place) => users.get(place)?.has(name))
+
+  const nearby = (name) => {
+    const own = entriesOf(name)
+    return { own, near: [...new Set([name, ...own.flatMap((place) => [...users.get(place)])])] }
   }
 
-  const styleAgain = (places) => {
-    const names = new Set()
-    for (const place of places) {
-      const path = place.slice(place.indexOf('/') + 1)
-      const round = rounds.get(place) ?? 0
-      rounds.set(place, round + 1)
-      for (const name of users.get(place) ?? []) {
-        const copy = copies.get(name)
-        try { put(join('v', place), bodyOf(copy, copy.files.get(path))) } catch (error) { if (!error.again && error.code !== 'ENOENT') throw error; continue }
-        for (const one of users.get(place)) names.add(one)
-        break
-      }
-    }
+  const takeWrite = (name) => {
+    const styles = [...restyled].filter((place) => !entries.has(place))
+    const isReached = ([place, { isWide }]) => isWide || [...users.get(place) ?? []].some((one) => [...touched].some((label) => labelsOf(one).has(label)))
+    const reached = touched.size ? [...entries].filter(isReached).map(([place]) => place) : []
     restyled.clear()
-    return [...names]
+    touched.clear()
+    return { styles, touched: reached, ...nearby(name) }
+  }
+
+  const writeAgain = (place) => {
+    const path = place.slice(place.indexOf('/') + 1)
+    const round = rounds.get(place) ?? 0
+    rounds.set(place, round + 1)
+    for (const name of users.get(place) ?? []) {
+      const copy = copies.get(name)
+      try { return put(join('v', place), bodyOf(copy, copy.files.get(path))) } catch (error) { if (!error.again && error.code !== 'ENOENT') throw error }
+    }
+  }
+
+  const scanAgain = (name, place) => {
+    const { path, way } = entries.get(place) ?? {}
+    if (path === undefined || !users.get(place).has(name)) return
+    if (way === undefined) return writeAgain(place)
+    const copy = copies.get(name)
+    const poke = way ? join('v', name, dirname(path), way, POKE) : join('v', name, POKE)
+    copy.pokes.set(poke, (copy.pokes.get(poke) ?? 0) + 1)
+    put(poke, `<!-- ${copy.pokes.get(poke)} -->\n`)
+  }
+
+  const styleAgain = (name, { styles, scans }) => {
+    for (const place of styles) writeAgain(place)
+    for (const place of scans) scanAgain(name, place)
+    return [...new Set([...styles, ...scans].flatMap((place) => [...users.get(place) ?? []]))]
   }
 
   const plainBodyOf = (copy, file) => {
@@ -226,7 +251,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
     const outside = read.missing.find(({ aim }) => aim.startsWith('..') && !aim.startsWith('../node_modules/'))
     if (outside) throw Object.assign(new Error(`${outside.path} imports ${outside.spec}, outside the project folder`), { apart: true })
     nameTrees(read.files)
-    const copy = { dir, files: read.files, names: read.names, dirs: read.dirs, stamps: read.stamps, missing: read.missing, links: old?.links ?? new Map(), linked: new Set([...read.roots].filter((path) => routeOf(path) !== null)) }
+    const copy = { dir, files: read.files, names: read.names, dirs: read.dirs, stamps: read.stamps, missing: read.missing, links: old?.links ?? new Map(), pokes: old?.pokes ?? new Map(), linked: new Set([...read.roots].filter((path) => routeOf(path) !== null)) }
     const fresh = new Set()
     const gone = new Set()
     for (const [path, file] of old?.files ?? []) {
@@ -304,6 +329,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
       if (versions.get(keyOf(path, file.tree)) === file.label) versions.delete(keyOf(path, file.tree))
       drop(join('v', place))
     }
+    for (const poke of copy.pokes.keys()) drop(poke)
     copies.delete(name)
     dressAgain()
     return true
@@ -329,5 +355,5 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
     return [...all].map((path) => files.get(path))
   }
 
-  return { sync, leave, sweep, put, takeStyles, styleAgain, labelOf, everyFileOf, copies, users, versions }
+  return { sync, leave, sweep, put, nearby, takeWrite, styleAgain, labelOf, everyFileOf, copies, users, versions }
 }

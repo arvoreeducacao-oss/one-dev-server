@@ -5,6 +5,7 @@ import { registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { EDITED, editNext } from './next-edits.mjs'
 import { cleanWhenIdle } from './rest.mjs'
+import { keepStyles } from './styles.mjs'
 
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
@@ -13,8 +14,8 @@ const TURN_MS = 40
 const NOTICED_WITHIN_MS = 320
 const NOTICED_MOST_MS = 2000
 const TURNS_OF_CALM = 5
-const BUSY_FOR_MS = 1000
-const CONNECTED_FOR_MS = 300
+const RESTS_MS = 300
+const OPEN_MOST_MS = 30_000
 const LAG_MS = 100
 const OPENS_WITHIN_MS = 2000
 const LATE_MOST_MS = 20_000
@@ -27,14 +28,13 @@ const reloaded = new Map()
 const uses = new Map()
 const edits = new Map()
 const restyles = new Map()
+const compiles = new Map()
+const visits = new Map()
 const changes = new Map()
 const counted = new Set()
 const pages = new Set()
 let isBuilding = false
 let startedAt = 0
-let endedAt = 0
-let visitedAt = 0
-let openedAt = 0
 let slowest = 0
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -54,32 +54,49 @@ process.env = new Proxy(process.env, {
   has: (all, name) => name in all || name in (asking.getStore()?.env ?? {}),
   set: (all, name, value) => { all[name] = value; return true }
 })
+const noteVisit = (copy, response) => {
+  if (!visits.has(copy)) visits.set(copy, { open: new Set(), endedAt: 0 })
+  const visit = visits.get(copy)
+  const one = { at: Date.now() }
+  visit.open.add(one)
+  response.once('close', () => { visit.open.delete(one); visit.endedAt = Date.now() })
+}
+const isVisited = (copy, at) => {
+  const { open = [], endedAt = 0 } = visits.get(copy) ?? {}
+  if (endedAt > at - RESTS_MS || [...open].some((one) => one.at > Date.now() - OPEN_MOST_MS)) return true
+  return [...pages].some((page) => page.copy === copy && (page.waiting > 0 || Math.max(page.bornAt, page.readyAt) > at - RESTS_MS))
+}
 const { emit } = Server.prototype
 Server.prototype.emit = function (name, ...rest) {
   const copy = ['request', 'upgrade'].includes(name) ? rest[0].headers['x-one-dev-copy'] : undefined
-  if (copy && name === 'request' && !rest[0].url.includes('/_next/')) visitedAt = Date.now()
+  if (copy && name === 'request' && !rest[0].url.includes('/_next/')) noteVisit(copy, rest[1])
   const env = envs.get(copy)
   return env ? asking.run({ copy, env }, () => emit.call(this, name, ...rest)) : emit.call(this, name, ...rest)
 }
 
-const unseen = new Set()
-const noteWrite = async (all, copies, at) => {
-  const write = { at, noticedAt: 0 }
-  for (const copy of copies) all.set(copy, write)
-  unseen.add(write)
+const writes = new Set()
+const noteWrite = async (at, ...groups) => {
+  const write = { at, noticedAt: 0, doneAt: 0, isStarted: false }
+  for (const [all, keys] of groups) for (const key of keys) all.set(key, write)
+  writes.add(write)
   const patience = Math.min(Math.max(2 * slowest, NOTICED_WITHIN_MS), NOTICED_MOST_MS)
   for (let waited = 0; waited < patience && !write.noticedAt; waited += TURN_MS) await wait(TURN_MS)
-  write.noticedAt ||= Date.now()
-  unseen.delete(write)
+  if (write.noticedAt) return
+  write.noticedAt = Date.now()
+  if (!isBuilding) write.doneAt = write.noticedAt
 }
 const noteStart = () => {
   slowest *= 0.8
-  for (const write of unseen) {
-    if (write.noticedAt) continue
-    slowest = Math.max(slowest, startedAt - write.at)
-    write.noticedAt = startedAt + NOTICED_AFTER_MS
+  for (const write of writes) {
+    const lag = startedAt - write.at
+    if (write.isStarted || lag > NOTICED_MOST_MS) { if (write.doneAt) writes.delete(write); continue }
+    slowest = Math.max(slowest, lag)
+    Object.assign(write, { noticedAt: startedAt + NOTICED_AFTER_MS, doneAt: 0, isStarted: true })
   }
 }
+const noteEnd = () => { for (const write of writes) if (write.noticedAt) write.doneAt ||= Date.now() }
+const isRunning = (write, at) => Boolean(write) && !(write.doneAt && write.doneAt < at - RESTS_MS)
+const isBusy = ({ near, own }, at) => near.some((copy) => isVisited(copy, at) || isRunning(edits.get(copy), at) || isRunning(restyles.get(copy), at)) || own.some((place) => isRunning(compiles.get(place), at))
 const isUnseen = (all, copy, at = Date.now()) => all.has(copy) && !(all.get(copy).noticedAt && all.get(copy).noticedAt < at)
 const isUnseenBy = (copy, at) => isUnseen(edits, copy, at) || isUnseen(restyles, copy, at)
 
@@ -130,13 +147,12 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
   },
   settled: () => {
     isBuilding = false
-    endedAt = Date.now()
+    noteEnd()
     counted.clear()
   },
   opens: (copy, reload) => {
     const page = { copy, reload, bornAt: Date.now(), readyAt: 0, waiting: 0, isLate: false }
     pages.add(page)
-    openedAt = page.bornAt
     return page
   },
   closes: (page) => pages.delete(page),
@@ -174,8 +190,6 @@ const hasRoutesOf = (copy) => {
 const reloadWaiting = (copies, since) => {
   for (const page of pages) if (copies.includes(page.copy) && (page.waiting > 0 || page.readyAt > since)) makeLate(page)
 }
-const isStarted = (to) => isBuilding && startedAt <= to
-
 const doors = {
   facts: async ({ copy, env, versions }) => {
     envs.set(copy, env)
@@ -184,21 +198,22 @@ const doors = {
     return { basePath: state.basePath }
   },
   uses: ({ copy, versions }) => { uses.set(copy, new Set(versions)) },
-  edited: ({ copies, from, to }) => {
-    void noteWrite(edits, copies, to)
+  edited: ({ copies, near, own, touched, from, to }) => {
+    const isCrossed = Date.now() - to > LAG_MS || isBusy({ near, own }, from)
+    void noteWrite(to, [edits, copies], [compiles, touched])
     reloadWaiting(copies, from)
-    return { isCrossed: isStarted(to) || Math.max(endedAt, visitedAt) > from - BUSY_FOR_MS || Date.now() - to > LAG_MS }
+    return { isCrossed }
   },
-  restyled: ({ copies, from, to }) => {
-    void noteWrite(restyles, copies, to)
+  restyled: ({ copies, near, own, touched, from, to }) => {
+    const isCrossed = isBusy({ near, own }, from)
+    void noteWrite(to, [restyles, copies], [compiles, touched])
     reloadWaiting(copies, from)
-    return { isCrossed: isStarted(to) || visitedAt > from - BUSY_FOR_MS }
+    return { isCrossed }
   },
-  quiet: async () => {
+  quiet: async ({ near, own }) => {
     for (let end = Date.now() + QUIET_MOST_MS, calm = 0; calm < TURNS_OF_CALM && Date.now() < end;) {
       await wait(TURN_MS)
-      const isOpening = Date.now() - visitedAt < BUSY_FOR_MS || Date.now() - openedAt < CONNECTED_FOR_MS
-      calm = isBuilding || isOpening || unseen.size ? 0 : calm + 1
+      calm = isBusy({ near, own }, Date.now()) ? 0 : calm + 1
     }
   },
   moving: ({ copy, files }) => {
@@ -226,7 +241,7 @@ const listen = (path) => {
   }).listen(path).unref()
 }
 
-if (process.argv[1]?.includes('[turbopack-node]')) cleanWhenIdle()
+if (process.argv[1]?.includes('[turbopack-node]')) cleanWhenIdle({ forget: keepStyles(process.argv[1]).forget })
 
 const endings = EDITED.map((file) => `/next/${file}`)
 
