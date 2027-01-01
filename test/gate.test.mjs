@@ -252,7 +252,7 @@ test('a command installed above the folder is found', async (t) => {
 
 test('helpers open before the server and leave with it', async (t) => {
   const gate = await gateFor(t)
-  const copy = await up(gate, project(join(tempFolder(t), 'cart'), { plan: { services: { api: 'exec node server.mjs' }, env: { API_URL: '{api.url}' } } }))
+  const copy = await up(gate, project(join(tempFolder(t), 'cart'), { plan: { services: { api: 'exec node server.mjs' }, env: { API_URL: '{api.url}', LISTEN: '127.0.0.1' } } }))
   const { env } = (await get(gate, 'cart.shop.localhost')).json()
   const helper = await (await fetch(env.API_URL)).json()
   assert.notEqual(helper.env.PORT, env.PORT)
