@@ -102,6 +102,8 @@ Run `ods stop` after a change.
 
 - Chrome, Edge and Firefox open `*.localhost` without any setup. For a tool that does not, call `http://127.0.0.1:4400` with the header `Host: <copy>.<project>.localhost:4400`.
 - When a copy wakes under an open page, Next.js reloads that page once.
+- The server sees `localhost` and its own port. A redirect to that port is sent back to the address of the copy.
+- A check like `location.hostname === 'localhost'` in the browser is false at these addresses. Use `hostname.endsWith('localhost')`.
 - A page that asks for data on a timer keeps its copy awake.
 - The gate listens only on this computer and answers only to `.localhost` addresses.
 

@@ -24,6 +24,8 @@ const headersFor = (request, keepConnection) => {
   return headers
 }
 
+const atAddress = (value, port, url) => value.replace(new RegExp(`^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}(?=[/?#]|$)`, 'i'), url)
+
 const pairs = (raw) => Array.from({ length: raw.length / 2 }, (_, at) => [raw[at * 2], raw[at * 2 + 1]])
 
 const isStream = (request) => String(request.headers.accept || '').includes('text/event-stream')
@@ -74,7 +76,10 @@ export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
         seat.tabs.add(tab)
         response.once('close', () => seat.tabs.delete(tab))
       }
-      response.writeHead(said.statusCode, said.statusMessage, pairs(said.rawHeaders).filter(([name]) => !HOP.has(name.toLowerCase())).flat())
+      const headers = pairs(said.rawHeaders)
+        .filter(([name]) => !HOP.has(name.toLowerCase()))
+        .map(([name, value]) => [name, name.toLowerCase() === 'location' ? atAddress(value, port, `http://${request.headers.host}`) : value])
+      response.writeHead(said.statusCode, said.statusMessage, headers.flat())
       said.once('end', first.resolve)
       said.once('error', () => response.destroy())
       said.pipe(response)
