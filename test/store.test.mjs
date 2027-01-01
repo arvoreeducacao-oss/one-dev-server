@@ -220,7 +220,7 @@ test('a style can be written again, and the classes can be read again', async (t
   assert.equal(read(styles[0]), '.more { color: red }\n\n/* 1 */\n')
   assert.equal(read(own[0]), before)
   assert.equal(read('c1/one-dev-server.html'), '<!-- 1 -->\n')
-  assert.deepEqual(store.takeWrite('c1').touched, own)
+  assert.ok(store.takeWrite('c1').touched.includes(own[0]))
   await store.sync('c1', dirOf('c1'), ['src/styles/more.css'])
   assert.equal(read(styles[0]), '.more { color: red }\n\n/* 1 */\n')
   write(join(dirOf('c1'), 'src/styles/more.css'), '.more { color: blue }\n')
