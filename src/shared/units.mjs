@@ -94,7 +94,9 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, urlOf, logOf, tel
     tell(`${copy ? copy.id : unit.id} goes back to one server per copy: ${why}`)
   }
 
+  let turn = 0
   const tabsOf = (seat, copy) => [...seat.tabs].filter((tab) => tab.copy === copy.name).length
+  const tabsNow = (seat, copy) => ({ count: tabsOf(seat, copy), turn: turn += 1 })
 
   const endOwn = (start) => start.then(({ services }) => services.stop(), () => {})
 
@@ -116,7 +118,7 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, urlOf, logOf, tel
       }, drop)
     }
     const { own } = await starts.get(copy.name).catch((error) => { throw Object.assign(error, { refused: true }) })
-    const facts = await post(seat.copy.shared.door, '/enter', { name: copy.name, dir: copy.dir, env: own, count: tabsOf(seat, copy) })
+    const facts = await post(seat.copy.shared.door, '/enter', { name: copy.name, dir: copy.dir, env: own, ...tabsNow(seat, copy) })
     server.copies.set(copy.name, { id: copy.id, usedAt: Date.now() })
     return facts
   }
@@ -125,7 +127,7 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, urlOf, logOf, tel
     const known = seat.server?.copies?.get(copy.name)
     if (!known) return
     known.usedAt = Date.now()
-    post(seat.copy.shared.door, '/tabs', { name: copy.name, count: tabsOf(seat, copy) }).catch(() => {})
+    post(seat.copy.shared.door, '/tabs', { name: copy.name, ...tabsNow(seat, copy) }).catch(() => {})
   }
 
   const leave = async (seat, name) => {

@@ -131,7 +131,7 @@ const leave = async (name) => {
 const enter = async ({ name, dir }) => {
   if (copies.get(name)?.dir !== dir) {
     await inLine(() => leave(name))
-    const copy = { name, dir, changed: 'all', tabs: 0, soon: null }
+    const copy = { name, dir, changed: 'all', tabs: 0, turn: 0, soon: null }
     copy.unwatch = watchFolder(dir, (path) => noteChange(copy, path))
     copies.set(name, copy)
   }
@@ -145,10 +145,10 @@ const enter = async ({ name, dir }) => {
   }
 }
 
-const tabs = ({ name, count }) => {
+const tabs = ({ name, count, turn }) => {
   const copy = copies.get(name)
-  if (!copy) return
-  copy.tabs = count
+  if (!copy || turn < copy.turn) return
+  Object.assign(copy, { tabs: count, turn })
   if (count && copy.changed) weaveSoon(copy)
 }
 
