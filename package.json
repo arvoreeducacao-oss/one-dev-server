@@ -1,7 +1,7 @@
 {
   "name": "@arvoretech/one-dev-server",
-  "version": "0.2.0",
-  "description": "One port for every worktree: a reverse proxy that starts a dev server when its address is opened and stops it when nobody looks.",
+  "version": "0.3.0",
+  "description": "One port and one Next.js process for every git worktree. It starts when its address is opened and stops when nobody looks.",
   "keywords": [
     "dev-server",
     "worktree",
