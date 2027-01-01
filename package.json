@@ -1,6 +1,6 @@
 {
   "name": "one-dev-server",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "One address for every copy of a project. A copy wakes when it is opened and sleeps when nobody looks.",
   "license": "Apache-2.0",

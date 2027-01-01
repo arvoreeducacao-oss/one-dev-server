@@ -71,6 +71,12 @@ test('the package brings nobody else\'s code and runs nothing when it is install
   for (const script of ['preinstall', 'install', 'postinstall', 'prepare']) assert.equal(pack.scripts[script], undefined, script)
 })
 
+test('a home too long for a socket is refused, never cut', () => {
+  const long = join('/tmp', 'x'.repeat(100))
+  assert.throws(() => places(long), /too long for a socket/)
+  assert.equal(places('/tmp/short').door, '/tmp/short/gate.sock')
+})
+
 test('a folder that is not a project gets a clear answer', async (t) => {
   const { root, ods } = await setUp(t)
   mkdirSync(join(root, 'plain'))

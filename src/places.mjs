@@ -3,17 +3,24 @@ import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 
 const GB = 1024 ** 3
+const LONGEST_SOCKET = 103
 const KEPT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'NODE_EXTRA_CA_CERTS']
 
 export const cleanEnv = () => Object.fromEntries(KEPT.filter((key) => process.env[key]).map((key) => [key, process.env[key]]))
 
 export const home = () => process.env.ONE_DEV_SERVER_HOME || join(homedir(), '.one-dev-server')
 
+const doorIn = (root) => {
+  const door = join(root, 'gate.sock')
+  if (Buffer.byteLength(door) > LONGEST_SOCKET) throw new Error(`${root} is too long for a socket. Choose a shorter folder in ONE_DEV_SERVER_HOME`)
+  return door
+}
+
 export const places = (root = home()) => ({
   root,
   copies: join(root, 'copies.json'),
   settings: join(root, 'settings.json'),
-  door: join(root, 'gate.sock'),
+  door: doorIn(root),
   running: join(root, 'running.json'),
   gateLog: join(root, 'gate.log'),
   logs: join(root, 'logs')
