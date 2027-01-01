@@ -1,6 +1,6 @@
 # one-dev-server
 
-One port for every worktree. A reverse proxy starts a dev server when you open its address, and stops it when nobody looks.
+One port for every worktree, and one Next.js process for all of them. A reverse proxy gives each worktree its own address. It starts the server when somebody opens the address, and stops it when nobody looks.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/arvoreeducacao-oss/one-dev-server/main/media/road-dark.webp">
@@ -31,45 +31,65 @@ npm install --global github:arvoreeducacao-oss/one-dev-server
 ## How it works
 
 1. **One process listens on `127.0.0.1:4400`.** Names that end in `.localhost` already point to your own computer, so every address reaches it. The `Host` header says which folder you want.
-2. **The request waits.** If that copy has no server, the gate asks the system for a free port and runs the project's own command in the folder. When the port accepts a connection, the request goes through and the answer streams back. Next.js is not patched: it is a normal child process.
+2. **The request waits.** If that copy has no server, the gate asks the system for a free port and runs the project's own command in the folder. When the port accepts a connection, the request goes through and the answer streams back. The project starts as a normal child process.
 3. **WebSockets pass through.** Live reload works as it does on `localhost:3000`.
 4. **Two quiet minutes and the server stops.** `SIGTERM` goes to its whole process group and the memory goes back to the computer. With a page still open, it waits ten minutes without any edit or click.
 5. **A forgotten page stays quiet.** The gate keeps the browser's side of the WebSocket open, so the page does not try to reconnect and wake the copy. When the copy opens again, the page is told to reconnect.
 6. **Never too many.** Copies open one at a time, and the number of awake copies has a limit, by the memory of the computer. The one unused for longest gives its place. A copy that is answering is never closed.
 7. **Nothing is left behind.** If the gate itself is killed, the next one ends what it left. A deleted worktree loses its address by itself.
 
-## Why not one Node process for every copy?
+## One Next.js process for every worktree
 
-We tried it. Measured with four copies of a real Next.js 16.5 app, on a Linux machine with 4 cores and 16 GB:
+Worktrees of one project are almost the same files. Ten of them still start ten `next dev`, and each one compiles and keeps the whole project in memory. With one line, they share a single `next dev`:
 
-| | Memory |
-| --- | --- |
-| four processes, first open | 4,270 MB |
-| one process, first open | 2,084 MB |
-| one process, after closing and opening one copy three times | 3,739 MB |
-| **four processes, opened again from the disk cache** | **2,045 MB** |
-
-Next.js keeps state that belongs to the whole process. Closing one copy made the others answer 500 and did not give its memory back, and every copy shared one `process.env` and one working folder. A process that leaves gives everything back. The gate itself uses about 42 MB.
-
-What the copies can share is the compiled work. Since Next.js 16.3 a new worktree can start from the cache of another one, with hard links:
-
-```ts
-// next.config.ts
-experimental: {
-  turbopackSeedCacheFromWorktree: true
+```json
+{
+  "oneDevServer": { "shared": true }
 }
 ```
 
-In the same app, the first open of a new worktree went from 16.7 s to 5.1 s, and the processor time from 34.3 s to 9.4 s.
+Each worktree keeps its own address, its own files and its own live reload. Only the first one needs `node_modules`: a worktree with the same dependencies opens without installing anything.
+
+### How it works
+
+1. **Every file is named by its content and by everything it imports.** It is what git does with a folder. Two worktrees with the same file, and with the same files under it, have the same name for it.
+2. **The same name becomes one file.** The files of all the worktrees are written in one folder, `.one-dev-server/<key>/v/`, once for each name. The imports inside them point to the right version. Turbopack sees one project and compiles each version once.
+3. **Each worktree has its own routes.** `app/<copy>/` holds only links to the route files of that worktree. The gate adds a header with the name of the copy, and a rewrite sends the request to the right routes. Your addresses do not change.
+4. **An edit makes a new version of that file, and of the files that import it.** The rest stays shared, so Turbopack compiles only those. Back to the same content, back to the shared version.
+
+`next`, its config, the dependencies and the `.env` files belong to the process. Worktrees where one of them is different get another process, by themselves.
+
+### What it changes in Next.js
+
+Nothing in `node_modules`, and nothing in your code. When this server starts, a few lines of two files of Next.js change in memory: an error, a reload or a new route of one worktree stays in the tabs of that worktree. Each change is tested with a list of versions, and it applies only when it finds exactly the code that it knows. With another version, `one-dev-server ls` says why, and each worktree goes back to its own server. Your build and your production never see any of this.
+
+### When a worktree has its own server
+
+It happens by itself, and `one-dev-server ls` gives the reason:
+
+- the project has its own `command`, uses the Pages Router, or has no `app` folder;
+- a dependency comes from a folder beside the project (`workspace:`, `file:`, `link:`);
+- Tailwind CSS 3, Windows, or Node older than 22.15;
+- a version of Next.js that we did not test yet;
+- the shared process did not start, or could not take this worktree. It tries again after ten minutes.
+
+Remove `"shared": true` and everything goes back to one server for each worktree.
+
+### Good to know about it
+
+- What a module keeps in memory, like a cache in a variable, is shared by the worktrees that use the same version of that file.
+- The helpers in `services`, and the values of `env` with words like `{url}` and `{api.url}`, belong to each worktree. The code reads them from `process.env` while it answers a request.
+- `setup` runs once before the process starts: `"setup": "node scripts/copy-assets.mjs"`.
+- Git already ignores `.one-dev-server`. Add it to your `.gitignore` too, for the tools that read only that file.
 
 ## Commands
 
 | Command | What it does |
 | --- | --- |
 | `one-dev-server up [--name <copy>]` | gives this folder an address and prints it |
-| `one-dev-server ls` | shows every copy, awake or asleep, and its memory |
+| `one-dev-server ls` | shows every copy, awake or asleep, the server that it uses and the memory |
 | `one-dev-server logs [<copy>]` | prints what the server said |
-| `one-dev-server sleep [<copy>]` | puts a copy to sleep now |
+| `one-dev-server sleep [<copy>]` | puts a copy to sleep now. The others of a shared server stay awake |
 | `one-dev-server rm [<copy>]` | forgets a copy |
 | `one-dev-server stop` | closes every copy and the gate |
 
@@ -78,6 +98,8 @@ In the same app, the first open of a new worktree went from 16.7 s to 5.1 s, and
 ## Next.js
 
 Nothing to configure. The gate runs the project's own `next dev`, with the disk cache that Turbopack keeps by default since Next.js 16.1, so opening again takes a few seconds.
+
+To give all the worktrees the same process, add [`"shared": true`](#one-nextjs-process-for-every-worktree). Tested with Next.js 16.4.5 and 16.5.3.
 
 ## Any other server
 
@@ -130,6 +152,7 @@ A server that runs jobs or reads a queue does that whenever it is awake. Do not 
 | `mostAwake` | one for each 4 GB of memory, from 2 to 8 | how many copies may be awake |
 | `sleepAfterMinutes` | 2 | quiet time before sleep |
 | `sleepWithTabMinutes` | 10 | the same, with a page open |
+| `leaveAfterMinutes` | 30 | how long a worktree that nobody opens stays in a shared server |
 
 Run `one-dev-server stop` after a change.
 
@@ -148,7 +171,7 @@ Run `one-dev-server stop` after a change.
 
 ## Development
 
-`npm test` runs the gate against small servers. `npm run test:next` and `npm run test:any` open real Next.js, NestJS and Vite projects in Chrome. The page lives in `site/` and runs behind its own gate: `cd site && npm ci --ignore-scripts && one-dev-server up`.
+`npm test` runs the gate against small servers. `npm run test:shared`, `npm run test:next` and `npm run test:any` open real Next.js, NestJS and Vite projects in Chrome. The page lives in `site/` and runs behind its own gate: `cd site && npm ci --ignore-scripts && one-dev-server up`.
 
 ## License
 

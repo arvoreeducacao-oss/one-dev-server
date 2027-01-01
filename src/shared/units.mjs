@@ -62,7 +62,7 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, urlOf, logOf, tel
         return alone(copy, place.why)
       }
       const shared = { ...place, key: plan.key, out: join(place.base, FOLDER, plan.key), door: join(root, `${plan.key}.door`), link: join(root, `${plan.key}.link`), first: { name: copy.name, dir: copy.dir } }
-      units.set(id, { id, name: plan.key, project: copy.project, dir: place.source, node: copy.node, ports: new Map(), shared })
+      units.set(id, { id, name: plan.key, project: copy.project, dir: place.source, node: plan.node, ports: new Map(), shared })
       void tidy(place.base, new Set([...units.values()].filter((one) => one.shared.base === place.base).map((one) => one.shared.key)))
     }
     notes.delete(copy.id)

@@ -1,7 +1,6 @@
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'node:fs'
-import { registerHooks } from 'node:module'
 import { dirname, join, relative } from 'node:path'
 import { readJson } from '../places.mjs'
 import { OWN_WORD, readPlan } from '../project.mjs'
@@ -17,6 +16,14 @@ export const FOLDER = '.one-dev-server'
 
 const git = (dir, ...args) => {
   try { return execFileSync('git', ['-C', dir, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() } catch { return '' }
+}
+
+const nodes = new Map([[undefined, false]])
+const canEdit = (node) => {
+  if (!nodes.has(node)) {
+    try { nodes.set(node, execFileSync(node, ['-p', 'typeof require("node:module").registerHooks'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10_000 }).trim() === 'function') } catch { nodes.set(node, false) }
+  }
+  return nodes.get(node)
 }
 
 const mains = new Map()
@@ -85,7 +92,8 @@ const study = (copy) => {
   const done = (answer) => ({ ...answer, marks: marksOf([...seen.keys(), dir]) })
   if (!plan.shared) return done({ why: '' })
   if (plan.command) return done({ why: 'it starts with its own command' })
-  if (!registerHooks) return done({ why: `Node.js ${process.versions.node} cannot edit modules while they load. Use 22.15 or newer` })
+  const node = [copy.node, process.execPath].find(canEdit)
+  if (!node) return done({ why: 'Node.js cannot edit modules while they load here. Use 22.15 or newer' })
   if (process.platform === 'win32') return done({ why: 'Windows is not supported yet' })
   const layout = readLayout(dir)
   if (layout.why) return done({ why: layout.why })
@@ -112,7 +120,7 @@ const study = (copy) => {
   add(JSON.stringify([rest, needs, pack.overrides, pack.pnpm, pack.resolutions, pack.type]), matcher, layout.at, layout.intl ?? '', layout.door ?? '')
   for (const [path, body] of seen) if (!/\/(package|one-dev-server)\.json$/.test(path) && path !== join(dir, layout.door ?? '-')) add(relative(top, path), body)
   for (const one of env) { const body = take(join(dir, one)) ?? take(join(main, one)); if (body) add(one, body) }
-  return done({ key: sum.digest('hex').slice(0, 10), main, lock: lock && relative(dir, lock) })
+  return done({ key: sum.digest('hex').slice(0, 10), node, main, lock: lock && relative(dir, lock) })
 }
 
 const marksOf = (paths) => paths.map((path) => { const { mtimeMs, size } = statSync(path, { throwIfNoEntry: false }) ?? {}; return { path, mtimeMs, size } })
