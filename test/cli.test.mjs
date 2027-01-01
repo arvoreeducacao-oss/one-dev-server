@@ -65,6 +65,12 @@ test('the gate belongs to nobody: it carries nothing of who opened it', async (t
   assert.doesNotMatch(seen, /ODS_WHO_OPENED/)
 })
 
+test('the package brings nobody else\'s code and runs nothing when it is installed', () => {
+  const pack = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  for (const field of ['dependencies', 'optionalDependencies', 'peerDependencies', 'bundleDependencies']) assert.equal(pack[field], undefined, field)
+  for (const script of ['preinstall', 'install', 'postinstall', 'prepare']) assert.equal(pack.scripts[script], undefined, script)
+})
+
 test('a folder that is not a project gets a clear answer', async (t) => {
   const { root, ods } = await setUp(t)
   mkdirSync(join(root, 'plain'))

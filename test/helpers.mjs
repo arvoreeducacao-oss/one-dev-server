@@ -47,8 +47,8 @@ const server = createServer(async (request, response) => {
   for await (const piece of request) body += piece
   await new Promise((done) => setTimeout(done, Number(process.env.WAIT || 0)))
   response.setHeader('set-cookie', ['a=1', 'b=2'])
-  response.end(JSON.stringify({ headers: request.headers, body, env: process.env, pid: process.pid, url: request.url }))
   say('answer')
+  response.end(JSON.stringify({ headers: request.headers, body, env: process.env, pid: process.pid, url: request.url }))
 })
 server.on('upgrade', (request, socket) => {
   socket.write('HTTP/1.1 101 Switching Protocols\\r\\nupgrade: websocket\\r\\nconnection: upgrade\\r\\n\\r\\n')
