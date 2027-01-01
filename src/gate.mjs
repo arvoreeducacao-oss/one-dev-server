@@ -61,7 +61,7 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
     }
     const { dir } = readCopy(from)
     const here = [...copies.values()].find((one) => one.dir === dir)
-    if (!here) throw new Error(`${dir} has no address yet. Run: ods up`)
+    if (!here) throw new Error(`${dir} has no address yet. Run: one-dev-server up`)
     return here
   }
 

@@ -8,12 +8,12 @@ import { places } from './places.mjs'
 
 const HELP = `one-dev-server ${VERSION}
 
-  ods up [--name <copy>]   give this folder an address and print it
-  ods ls                   show every copy, awake or asleep
-  ods logs [<copy>]        print what the copy's server said
-  ods sleep [<copy>]       put a copy to sleep now
-  ods rm [<copy>]          forget a copy
-  ods stop                 close every copy and the gate
+  one-dev-server up [--name <copy>]   give this folder an address and print it
+  one-dev-server ls                   show every copy, awake or asleep
+  one-dev-server logs [<copy>]        print what the copy's server said
+  one-dev-server sleep [<copy>]       put a copy to sleep now
+  one-dev-server rm [<copy>]          forget a copy
+  one-dev-server stop                 close every copy and the gate
 
 A copy wakes when its address is opened and sleeps when nobody looks.
 Without <copy>, the command uses the copy of the current folder.
@@ -42,7 +42,7 @@ const commands = {
   },
   ls: async () => {
     const all = await about() ? await call('list') : JSON.parse(readFileSync(places().copies, 'utf8'))
-    if (!all.length) return say([], 'No copies yet. Run "ods up" in a project folder.')
+    if (!all.length) return say([], 'No copies yet. Run "one-dev-server up" in a project folder.')
     say(all, table([['COPY', 'STATE', 'MEMORY', 'ADDRESS'], ...all.map((one) => [one.id, one.trouble ? `${one.state} (${one.trouble})` : one.state || 'asleep', megabytes(one.memory), one.url || ''])]))
   },
   logs: async () => {
@@ -66,7 +66,7 @@ else if (values.help || !Object.hasOwn(commands, command)) {
   try {
     await commands[command]()
   } catch (error) {
-    console.error(isClosed(error) ? 'No copy is running yet. Run "ods up" in a project folder.' : error.message)
+    console.error(isClosed(error) ? 'No copy is running yet. Run "one-dev-server up" in a project folder.' : error.message)
     process.exitCode = 1
   }
 }

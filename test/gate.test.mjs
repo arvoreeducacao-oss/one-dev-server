@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { call } from '../src/client.mjs'
@@ -212,6 +212,16 @@ test('a copy that falls opens again on the next visit', async (t) => {
   await until(async () => (await stateOf(gate, copy.id)).trouble === 'left with code 4', 'the reason is kept')
   assert.equal((await get(gate, 'cart.shop.localhost')).status, 200)
   assert.equal((await stateOf(gate, copy.id)).trouble, '')
+})
+
+test('a command installed above the folder is found', async (t) => {
+  const root = tempFolder(t)
+  const dir = project(join(root, 'apps/cart'), { plan: { command: 'exec serve-it' } })
+  mkdirSync(join(root, 'node_modules/.bin'), { recursive: true })
+  writeFileSync(join(root, 'node_modules/.bin/serve-it'), '#!/bin/sh\nexec node server.mjs\n', { mode: 0o755 })
+  const gate = await gateFor(t)
+  await up(gate, dir)
+  assert.equal((await get(gate, 'cart.shop.localhost')).status, 200)
 })
 
 test('helpers open before the server and leave with it', async (t) => {

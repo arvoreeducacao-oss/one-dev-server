@@ -1,0 +1,53 @@
+export const said = {
+  awake: (copy, port) => `${copy} is awake on port ${port}`,
+  sleeps: (copy, why) => `${copy} sleeps: ${why === 'room' ? 'another copy needs the room' : 'the page is open but still'}`,
+  states: {
+    en: { asleep: 'asleep', waiting: 'waiting in line', opening: 'opening', awake: 'awake', leaving: 'leaving' },
+    pt: { asleep: 'dormindo', waiting: 'na fila', opening: 'abrindo', awake: 'acordada', leaving: 'saindo' }
+  }
+}
+
+export const pt = {
+  skip: 'Pular a animação',
+  'nav.install': 'Instalar',
+  'hero.title': 'Uma porta para todos os worktrees',
+  'hero.text': 'Um proxy reverso que liga o servidor de um worktree quando você abre o endereço dele, e desliga quando ninguém olha.',
+  'hero.code': 'Ver o código',
+  'hero.why': 'Por que não um processo só?',
+  'problem.title': 'Quatro agentes, quatro servidores, 4,3 GB',
+  'problem.text': 'Cada agente trabalha no próprio worktree do git e roda o próprio <code>next dev</code> na próxima porta livre. Ninguém desliga. Cada bloco aqui são 128 MB de memória.',
+  'port.title': 'Um processo escuta na porta 4400',
+  'port.text': 'Todo nome que termina em <code>.localhost</code> já aponta para a sua máquina, então todos os endereços chegam ao mesmo processo. Ele lê o cabeçalho <code>Host</code> para saber qual pasta você quer.',
+  'wake.title': 'Sem servidor ainda? A requisição espera',
+  'wake.text': 'O proxy pede uma porta livre ao sistema e roda <code>next dev</code> naquela pasta. Quando a porta aceita conexão, a requisição segue e a resposta volta em stream.',
+  'wake.more': 'O Next não é alterado nem interceptado. É um processo filho normal.',
+  'live.title': 'A atualização ao vivo faz o mesmo caminho',
+  'live.text': 'O WebSocket do Fast Refresh passa pelo proxy. Salve um arquivo e a página aberta muda, como em <code>localhost:3000</code>.',
+  'sleep.title': 'Dois minutos parado e a memória volta',
+  'sleep.text': 'O <code>SIGTERM</code> vai para o grupo de processos inteiro. O cache compilado fica no disco.',
+  'sleep.more': 'Uma aba esquecida não acorda o servidor: o proxy mantém aberto e em silêncio o lado do navegador do WebSocket, então a página nunca tenta reconectar.',
+  'again.title': 'A segunda vez custa metade',
+  'again.text': 'Metade daquela primeira memória era sobra da compilação. Um processo novo que lê o cache do disco pula esse trabalho: as mesmas quatro cópias cabem em 2 GB, e cada uma abre em uns 4 segundos.',
+  'share.title': 'O que as cópias dividem é o trabalho compilado',
+  'share.text': 'Um worktree novo pode começar do cache de outro. Os arquivos são ligados no disco (hard link), então nada é compilado duas vezes.',
+  'share.time': 'Primeira abertura',
+  'share.cpu': 'Tempo de processador',
+  'try.title': 'Abra você',
+  'try.text': 'Aqui, três cópias podem ficar acordadas. Abra a quarta, e a que está há mais tempo sem uso sai. Dez minutos parados duram dez segundos.',
+  'why.title': 'Por que não pôr todas as cópias num processo Node só?',
+  'why.text': 'Nós testamos. Ele usa menos memória na primeira abertura, e depois quebra: o Next guarda estado que é do processo inteiro.',
+  'why.first': 'quatro processos, primeira abertura',
+  'why.one': 'um processo, primeira abertura',
+  'why.leak': 'um processo, depois de fechar e abrir uma cópia três vezes',
+  'why.again': 'quatro processos, reabertos com o cache do disco',
+  'why.a': '<strong>Fechar uma cópia quebrou as outras.</strong> Elas responderam erro 500, e a memória dela nunca voltou.',
+  'why.b': '<strong>Um <code>process.env</code> e uma pasta atual para todas.</strong> Uma cópia lê a configuração da outra.',
+  'why.c': '<strong>Um processo que sai devolve tudo.</strong> É a única coisa que um processo dividido não consegue fazer.',
+  'why.note': 'Medido com um app de verdade em Next 16.5, numa máquina Linux de 4 núcleos e 16&nbsp;GB. O proxy ocupa uns 42 MB.',
+  'any.title': 'O Next não pede configuração. Qualquer outro servidor pede uma linha.',
+  'any.text': 'Ele liga um comando, espera a porta e repassa bytes. Esta página foi feita atrás dele, com Vite.',
+  'install.title': 'Instalar',
+  'install.copy': 'Copiar',
+  'install.text': 'Node 22 ou mais novo, no macOS ou no Linux. Não tem dependências, só escuta no seu computador e traz uma skill que ensina o agente a usar o endereço.',
+  foot: '<a href="https://github.com/arvoreeducacao-oss">Código aberto da Árvore</a>'
+}

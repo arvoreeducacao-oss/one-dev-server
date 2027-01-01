@@ -1,15 +1,43 @@
 {
-  "name": "one-dev-server",
-  "version": "0.1.5",
-  "private": true,
-  "description": "One address for every copy of a project. A copy wakes when it is opened and sleeps when nobody looks.",
+  "name": "@arvoretech/one-dev-server",
+  "version": "0.2.0",
+  "description": "One port for every worktree: a reverse proxy that starts a dev server when its address is opened and stops it when nobody looks.",
+  "keywords": [
+    "dev-server",
+    "worktree",
+    "reverse-proxy",
+    "nextjs",
+    "vite",
+    "nestjs",
+    "coding-agents",
+    "localhost"
+  ],
+  "homepage": "https://arvoreeducacao-oss.github.io/one-dev-server/",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/arvoreeducacao-oss/one-dev-server.git"
+  },
+  "bugs": "https://github.com/arvoreeducacao-oss/one-dev-server/issues",
   "license": "Apache-2.0",
   "type": "module",
-  "bin": { "ods": "./src/cli.mjs" },
-  "files": ["src", "skills", "README.md", "LICENSE"],
-  "engines": { "node": ">=22" },
+  "bin": {
+    "one-dev-server": "src/cli.mjs"
+  },
+  "files": [
+    "src",
+    "skills",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=22"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
     "test": "node --test --test-concurrency=4 --test-timeout=30000 test/*.test.mjs",
-    "test:next": "node test/next/run.mjs"
+    "test:next": "node test/next/run.mjs",
+    "test:any": "node test/any/run.mjs"
   }
 }
