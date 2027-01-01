@@ -269,7 +269,7 @@ try {
     for (let turn = 1; turn <= 4; turn += 1) {
       mark('four', `late-${turn}`)
       await wait(turn * 15)
-      await pages.four.reload({ waitUntil: 'commit' })
+      await pages.four.reload({ waitUntil: 'commit' }).catch((error) => { if (!error.message.includes('ERR_ABORTED')) throw error })
       await marked('four', `late-${turn}`)
     }
   })
@@ -282,9 +282,8 @@ try {
   await step('the log speaks of the files of the copy', async () => {
     write('five', 'src/parts/name.tsx', 'export const Name = () => <>broken\n')
     await until(async () => (await get('five')).code === 500, 'five answers 500')
-    const log = ods(dirOf('five'), 'logs')
-    assert.match(log, /src\/parts\/name\.tsx/)
-    assert.doesNotMatch(log, /v\/[\w.]+\/src\/parts\/name\.tsx/)
+    await until(() => ods(dirOf('five'), 'logs').includes('src/parts/name.tsx'), 'the log has the file')
+    assert.doesNotMatch(ods(dirOf('five'), 'logs'), /v\/[\w.]+\/src\/parts\/name\.tsx/)
     git(dirOf('five'), 'checkout', '-q', '--', '.')
     await until(async () => { const { code } = await get('five'); return code === 200 || code }, 'five is well again')
   })
@@ -316,6 +315,7 @@ try {
   say(list().map((one) => `${one.id} ${one.state} ${one.server} ${Math.round(one.memory / 1024 ** 2)} MB ${one.note}`).join(' | '))
 } finally {
   if (wrong.length || process.exitCode) {
+    console.log(`--- every page\n${trail.slice(-600).join('\n')}`)
     try { console.log(readFileSync(join(root, 'home/gate.log'), 'utf8').slice(-4000)) } catch {}
     for (const file of execFileSync('sh', ['-c', `ls ${join(root, 'home/logs')}`], { encoding: 'utf8' }).trim().split('\n')) console.log(`--- ${file}\n${readFileSync(join(root, 'home/logs', file), 'utf8').split('\n').filter((line) => !/^ GET .* 200 /.test(line)).map((line) => line.slice(0, 400)).join('\n').slice(0, 30_000)}`)
     for (const file of readdirSync(tmpdir()).filter((one) => one.startsWith('next-panic'))) console.log(`--- ${file}\n${readFileSync(join(tmpdir(), file), 'utf8').slice(0, 6000)}`)

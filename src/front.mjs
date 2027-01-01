@@ -62,6 +62,7 @@ const answerAndStaySilent = (request, socket) => {
 
 const isStream = (request) => String(request.headers.accept || '').includes('text/event-stream')
 const RESTART_MOST_MS = 60_000
+const RESETS_MOST = 3
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 export const createFront = ({ copyOf, copies, keeper, seatOf, units, urlOf }) => {
@@ -153,11 +154,13 @@ export const createFront = ({ copyOf, copies, keeper, seatOf, units, urlOf }) =>
     const hasNoBody = ['GET', 'HEAD'].includes(request.method)
     const began = Date.now()
     let inner
+    let resets = 0
+    const comesBack = ({ code }) => code === 'ECONNREFUSED' || (code === 'ECONNRESET' && (resets += 1) <= RESETS_MOST)
     response.once('close', () => { if (!response.writableFinished) inner?.destroy() })
     const forward = () => {
       inner = ask({ ...LOOPBACK, port, agent: false, method: request.method, path, headers: headersFor(request, { copy: seat.copy.shared && copy }) }, answer)
       inner.once('error', (error) => {
-        if (hasNoBody && error.code === 'ECONNREFUSED' && seat.server === server && Date.now() - began < RESTART_MOST_MS && !response.destroyed) return setTimeout(forward, 200)
+        if (hasNoBody && !response.headersSent && !response.destroyed && seat.server === server && Date.now() - began < RESTART_MOST_MS && comesBack(error)) return setTimeout(forward, 200)
         first.resolve()
         refuse(request, response, 502, `${copy.id} stopped answering: ${error.message}`, { lines: keeper.troubleOf(seat).log })
       })

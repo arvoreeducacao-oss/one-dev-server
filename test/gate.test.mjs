@@ -240,6 +240,17 @@ test('a copy that falls opens again on the next visit', async (t) => {
   assert.equal((await stateOf(gate, copy.id)).trouble, '')
 })
 
+test('a visit that was cut before any answer is asked again, a few times only', async (t) => {
+  const gate = await gateFor(t)
+  const dir = project(join(tempFolder(t), 'cart'))
+  await up(gate, dir)
+  assert.equal((await get(gate, 'cart.shop.localhost', '/cut')).status, 200)
+  assert.equal((await get(gate, 'cart.shop.localhost', '/always-cut')).status, 502)
+  assert.equal(readFileSync(join(dir, 'events.log'), 'utf8').match(/"cut"/g).length, 4)
+  assert.equal((await get(gate, 'cart.shop.localhost', '/always-cut', { method: 'POST', body: 'once' })).status, 502)
+  assert.equal(readFileSync(join(dir, 'events.log'), 'utf8').match(/"cut"/g).length, 5)
+})
+
 test('a command installed above the folder is found', async (t) => {
   const root = tempFolder(t)
   const dir = project(join(root, 'apps/cart'), { plan: { command: 'exec serve-it' } })
