@@ -28,8 +28,11 @@ http://shop-new-cart.shop.localhost:4400
 
 Node 22 or newer. macOS or Linux.
 
+It is not on npm yet, and the name `ods` there belongs to another package: do not run `npx ods`. Clone this repository at a tag and run `src/cli.mjs`, or link it as `ods`:
+
 ```
-npm install --global one-dev-server
+git clone --depth 1 --branch v0.1.2 https://github.com/arvoreeducacao/one-dev-server.git
+npm install --global ./one-dev-server
 ```
 
 ## Commands
