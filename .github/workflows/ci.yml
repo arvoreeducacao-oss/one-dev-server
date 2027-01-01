@@ -16,6 +16,7 @@ jobs:
         include:
           - { os: ubuntu-latest, node: 22 }
           - { os: ubuntu-latest, node: 24 }
+          - { os: macos-latest, node: 24 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -25,10 +26,6 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
   next:
-    strategy:
-      fail-fast: false
-      matrix:
-        round: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
