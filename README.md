@@ -4,7 +4,7 @@ One port for every worktree, and one Next.js process for all of them. A reverse 
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/arvoreeducacao-oss/one-dev-server/main/media/road-dark.webp">
-  <img alt="Four worktrees each run their own server and use 4.3 GB. Then one process listens on port 4400, reads the Host header, starts next dev for the copy that was opened, passes the live reload through, and stops the server after two quiet minutes. Opened again from the disk cache, each copy uses half the memory." src="https://raw.githubusercontent.com/arvoreeducacao-oss/one-dev-server/main/media/road-light.webp" width="1100">
+  <img alt="Four worktrees each run their own next dev and use 5.4 GB. Then one process listens on port 4400, reads the Host header and passes every worktree to one next dev that uses 1.7 GB. Files that are equal in the worktrees are compiled once, an edit makes one new version and reloads only its worktree, and after two quiet minutes the server stops." src="https://raw.githubusercontent.com/arvoreeducacao-oss/one-dev-server/main/media/road-light.webp" width="1100">
 </picture>
 
 **[See it step by step, in 3D](https://arvoreeducacao-oss.github.io/one-dev-server/)**
