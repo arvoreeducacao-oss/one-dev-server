@@ -80,7 +80,7 @@ export const readStart = (copy, { url, port, portOf, base = copy.dir }) => {
   const own = Object.fromEntries(Object.entries(plan.env || {}).map(([key, value]) => [key, fill(value, words)]))
   Object.assign(env, own)
   const lends = base !== copy.dir && !existsSync(join(copy.dir, 'node_modules'))
-  const modules = lends ? { ONE_DEV_SERVER_MODULES: base, NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --import ${MODULES}`.trim() } : {}
+  const modules = lends ? { ONE_DEV_SERVER_MODULES: base, NODE_PATH: [join(base, 'node_modules'), env.NODE_PATH].filter(Boolean).join(delimiter), NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --import ${MODULES}`.trim() } : {}
   return {
     node,
     env,

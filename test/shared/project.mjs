@@ -23,7 +23,7 @@ const config: NextConfig = {
 export default withNextIntl(config)
 `,
   'postcss.config.mjs': "export default { plugins: ['@tailwindcss/postcss'] }\n",
-  'scripts/setup.mjs': "import { writeFileSync } from 'node:fs'\nwriteFileSync('public/made.txt', 'made by the setup')\n",
+  'scripts/setup.mjs': "import { writeFileSync } from 'node:fs'\nimport { createRequire } from 'node:module'\nimport 'react'\ncreateRequire(import.meta.url).resolve('react/package.json')\nwriteFileSync('public/made.txt', 'made by the setup')\n",
   'scripts/engine.mjs': "import { createServer } from 'node:http'\nimport { version } from 'react'\ncreateServer((request, response) => response.end(`the engine of ${process.argv[3]} ${version.split('.')[0]}`)).listen(Number(process.argv[2]), 'localhost')\n",
   'public/dot.png': PNG,
   'public/word.txt': 'the common word\n',
