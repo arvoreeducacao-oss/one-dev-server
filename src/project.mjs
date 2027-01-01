@@ -35,7 +35,7 @@ export const readPlan = (dir) => {
   const pack = readJson(join(dir, 'package.json'), {})
   const plan = { ...(pack.oneDevServer || {}), ...readJson(join(dir, 'one-dev-server.json'), {}) }
   const usesNext = !!(pack.dependencies?.next || pack.devDependencies?.next)
-  return { ...plan, project: slug(plan.project || pack.name || basename(dir)), usesNext }
+  return { ...plan, shared: plan.shared === true, project: slug(plan.project || pack.name || basename(dir)), usesNext }
 }
 
 export const readCopy = (from, asked = {}) => {
@@ -74,8 +74,11 @@ export const readStart = (copy, { url, port, portOf }) => {
   const env = { ...cleanEnv(), NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1', PORT: String(port) }
   env.PATH = [...binsOf(copy.dir), dirname(node), env.PATH].filter(Boolean).join(delimiter)
   for (const [key, value] of Object.entries(plan.env || {})) env[key] = fill(value, words)
+  const setup = plan.setup && ['sh', '-c', fill(plan.setup, words)]
   return {
+    node,
     env,
+    setup,
     helpers: helpers.map((one) => ({ ...one, run: ['sh', '-c', fill(one.command, { ...words, port: String(one.port) })] })),
     run: plan.command ? ['sh', '-c', fill(plan.command, words)] : [node, nextOf(copy.dir), 'dev', '--hostname', 'localhost', '--port', String(port)]
   }

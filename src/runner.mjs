@@ -65,12 +65,23 @@ const stopGroup = async ({ child }) => {
   tellGroup(child.pid, 'SIGKILL')
 }
 
-export const startServer = async ({ run, helpers, env, cwd, port, logPath, signal }) => {
+const untilItEnds = async (one, signal) => {
+  const why = await Promise.race([one.left, new Promise((_, fail) => signal?.addEventListener('abort', () => fail(signal.reason), { once: true }))])
+  if (why !== 'left with code 0') throw new Error(`the setup ${why}`)
+}
+
+export const startServer = async ({ run, setup, helpers, env, cwd, port, logPath, signal }) => {
   const log = openLog(logPath)
   writeSync(log, `\n[one-dev-server] ${new Date().toISOString()} starting on port ${port}\n`)
   const groups = []
   const stop = () => Promise.all(groups.map(stopGroup))
   try {
+    if (setup) {
+      const first = spawnGroup({ run: setup, cwd, env, log })
+      groups.push(first)
+      await untilItEnds(first, signal)
+      groups.pop()
+    }
     for (const helper of helpers) {
       const one = spawnGroup({ run: helper.run, cwd, env: { ...env, PORT: String(helper.port) }, log })
       groups.push(one)

@@ -1,5 +1,8 @@
 import { createHash } from 'node:crypto'
 import { createServer, request as ask } from 'node:http'
+import { readFileSync, statSync } from 'node:fs'
+import { join } from 'node:path'
+import { HEADER, ownPublic } from './shared/app.mjs'
 
 const ACTIVE_FRAME = 200
 const LIVE_PATH = /^[^?]*\/(?:_next|@vite|__[\w-]+)(?:\/|$|\?)|[?&]token=/
@@ -20,13 +23,40 @@ const refuse = (request, response, status, title, { lines = '', html = '' } = {}
   response.end(asPage ? page(title, html || (text ? `<pre>${escape(text)}</pre>` : '')) : `${title}\n${text}\n`)
 }
 
-const headersFor = (request, keepConnection) => {
+const headersFor = (request, { keepConnection, copy } = {}) => {
   const headers = { ...request.headers, 'x-forwarded-host': request.headers.host, 'x-forwarded-proto': 'http', 'x-forwarded-for': request.socket.remoteAddress || '' }
   if (!keepConnection) delete headers.connection
+  delete headers[HEADER]
+  if (copy) headers[HEADER] = copy.name
   return headers
 }
 
 const atAddress = (value, port, url) => value.replace(new RegExp(`^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}(?=[/?#]|$)`, 'i'), url)
+
+const isFile = (path) => !!statSync(path, { throwIfNoEntry: false })?.isFile()
+const isEqual = (one, other) => { try { return readFileSync(one).equals(readFileSync(other)) } catch { return false } }
+const ASSET = /\/_next\/(?!image(?:$|\?|\/))/
+
+const ownFile = (copy, path) => {
+  let name
+  try { name = decodeURIComponent(path) } catch { return false }
+  return name.length > 1 && !name.split('/').includes('..') && isFile(join(copy.dir, 'public', name))
+}
+
+const pathFor = (copy, unit, url, { basePath = '' } = {}) => {
+  const [path, query] = url.split(/\?(.*)/s)
+  if (!path.startsWith(`${basePath}/`) || ASSET.test(url)) return url
+  const inside = path.slice(basePath.length)
+  if (/^\/_next\/image\/?$/.test(inside)) {
+    const asked = new URLSearchParams(query)
+    const image = asked.get('url') ?? ''
+    const own = image.startsWith(`${basePath}/`) ? image.slice(basePath.length) : ''
+    if (!own || !ownFile(copy, own) || isEqual(join(copy.dir, 'public', own), join(unit.dir, 'public', own))) return url
+    asked.set('url', `${basePath}/${ownPublic(copy.name)}${own}`)
+    return `${path}?${asked}`
+  }
+  return ownFile(copy, inside) ? `${basePath}/${ownPublic(copy.name)}${inside}${query === undefined ? '' : `?${query}`}` : url
+}
 
 const pairs = (raw) => Array.from({ length: raw.length / 2 }, (_, at) => [raw[at * 2], raw[at * 2 + 1]])
 
@@ -41,8 +71,10 @@ const answerAndStaySilent = (request, socket) => {
 }
 
 const isStream = (request) => String(request.headers.accept || '').includes('text/event-stream')
+const RESTART_MOST_MS = 60_000
+const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
-export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
+export const createFront = ({ copyOf, copies, keeper, seatOf, units, urlOf }) => {
   const listPage = (request, response) => {
     const own = /(^|\.)localhost(:\d+)?$/i.test(request.headers.host || '')
     const all = own ? copies() : []
@@ -55,38 +87,70 @@ export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
     onClose(() => seat.held.delete(letGo))
   }
 
+  const reach = async (copy, path) => {
+    for (let turn = 0; ; turn += 1) {
+      const seat = seatOf(copy)
+      const unit = seat.copy
+      if (!unit.shared) return { seat, port: await keeper.wake(seat), path }
+      if (!seat.server) unit.shared.first = { name: copy.name, dir: copy.dir }
+      let port
+      try {
+        port = await keeper.wake(seat)
+      } catch (error) {
+        if (seat.state !== 'asleep' || turn > 2) throw error
+        units.giveUp(unit, error.message)
+        continue
+      }
+      const { server } = seat
+      try {
+        if (server.copies?.has(copy.name) && ASSET.test(path)) return { seat, port, path }
+        server.facts = await units.enter(seat, copy)
+        return { seat, port, path: pathFor(copy, unit, path, server.facts) }
+      } catch (error) {
+        if (error.refused) units.giveUp(unit, error.message, copy)
+        else if (turn > 2) throw error
+        else await wait(300)
+      }
+    }
+  }
+
+  const addTab = (seat, tab) => { seat.tabs.add(tab); if (seat.copy.shared) units.tellTabs(seat, tab.of) }
+  const dropTab = (seat, tab) => { const had = seat.tabs.delete(tab); if (had && seat.copy.shared) units.tellTabs(seat, tab.of); return had }
+
   const serve = async (request, response) => {
     const copy = copyOf(request.headers.host)
     if (!copy) return listPage(request, response)
-    const seat = keeper.seatOf(copy)
+    const before = seatOf(copy)
     const stream = isStream(request)
-    if (stream && seat.state !== 'awake') return holdQuietly(seat, () => response.destroy(), (then) => response.once('close', then))
+    if (stream && before.state !== 'awake') return holdQuietly(before, () => response.destroy(), (then) => response.once('close', then))
 
-    let counted = true
-    seat.busy += 1
+    let counted = before
+    counted.busy += 1
     const uncount = () => {
       if (!counted) return
-      counted = false
-      seat.busy -= 1
-      keeper.touch(seat)
+      counted.busy -= 1
+      keeper.touch(counted)
+      counted = null
     }
     response.once('close', uncount)
 
-    let port = 0
+    let found
     try {
-      port = await keeper.wake(seat)
+      found = await reach(copy, request.url)
     } catch (error) {
-      return refuse(request, response, 502, `${copy.id} did not open: ${error.message}`, { lines: keeper.troubleOf(seat).log })
+      return refuse(request, response, 502, `${copy.id} did not open: ${error.message}`, { lines: keeper.troubleOf(seatOf(copy)).log })
     }
-    const { first } = seat
-    if (response.destroyed) return first.resolve()
+    const { seat, port, path } = found
+    if (counted && counted !== seat) { uncount(); seat.busy += 1; counted = seat }
+    const { first, server } = seat
+    if (response.destroyed) return first?.resolve()
 
-    const inner = ask({ host: 'localhost', port, agent: false, method: request.method, path: request.url, headers: headersFor(request) }, (said) => {
+    const answer = (said) => {
       if (stream) {
         uncount()
-        const tab = { hold: () => { seat.tabs.delete(tab); response.destroy() } }
-        seat.tabs.add(tab)
-        response.once('close', () => seat.tabs.delete(tab))
+        const tab = { of: copy, copy: copy.name, hold: () => { dropTab(seat, tab); response.destroy() } }
+        addTab(seat, tab)
+        response.once('close', () => dropTab(seat, tab))
       }
       const headers = pairs(said.rawHeaders)
         .filter(([name]) => !HOP.has(name.toLowerCase()))
@@ -95,20 +159,29 @@ export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
       said.once('end', first.resolve)
       said.once('error', () => response.destroy())
       said.pipe(response)
-    })
-    inner.once('error', (error) => {
-      first.resolve()
-      refuse(request, response, 502, `${copy.id} stopped answering: ${error.message}`, { lines: keeper.troubleOf(seat).log })
-    })
-    response.once('close', () => { if (!response.writableFinished) inner.destroy() })
-    request.pipe(inner)
+    }
+    const hasNoBody = ['GET', 'HEAD'].includes(request.method)
+    const began = Date.now()
+    let inner
+    response.once('close', () => { if (!response.writableFinished) inner?.destroy() })
+    const forward = () => {
+      inner = ask({ host: 'localhost', port, agent: false, method: request.method, path, headers: headersFor(request, { copy: seat.copy.shared && copy }) }, answer)
+      inner.once('error', (error) => {
+        if (hasNoBody && error.code === 'ECONNREFUSED' && seat.server === server && Date.now() - began < RESTART_MOST_MS && !response.destroyed) return setTimeout(forward, 200)
+        first.resolve()
+        refuse(request, response, 502, `${copy.id} stopped answering: ${error.message}`, { lines: keeper.troubleOf(seat).log })
+      })
+      if (hasNoBody) inner.end()
+      else request.pipe(inner)
+    }
+    forward()
   }
 
   const upgrade = (request, socket, head) => {
     socket.on('error', () => socket.destroy())
     const copy = copyOf(request.headers.host)
     if (!copy) return socket.destroy()
-    const seat = keeper.seatOf(copy)
+    const seat = seatOf(copy)
     const letGo = () => socket.destroy()
     const live = LIVE_PATH.test(request.url)
     if (seat.state !== 'awake') {
@@ -117,13 +190,15 @@ export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
       return answerAndStaySilent(request, socket)
     }
 
-    const inner = ask({ host: 'localhost', port: seat.server.port, agent: false, method: request.method, path: request.url, headers: headersFor(request, true) })
+    const inner = ask({ host: 'localhost', port: seat.server.port, agent: false, method: request.method, path: request.url, headers: headersFor(request, { keepConnection: true, copy: seat.copy.shared && copy }) })
     inner.once('error', letGo)
     inner.once('response', letGo)
     inner.once('upgrade', (said, far, rest) => {
       const tab = {
+        of: copy,
+        copy: copy.name,
         hold: () => {
-          seat.tabs.delete(tab)
+          dropTab(seat, tab)
           if (!live) return letGo()
           far.unpipe(socket)
           socket.unpipe(far)
@@ -132,11 +207,11 @@ export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
           far.destroy()
         }
       }
-      seat.tabs.add(tab)
+      addTab(seat, tab)
       keeper.touch(seat)
       far.on('error', () => far.destroy())
-      far.once('close', () => { if (seat.tabs.delete(tab)) letGo() })
-      socket.once('close', () => { seat.tabs.delete(tab); seat.held.delete(letGo); far.destroy() })
+      far.once('close', () => { if (dropTab(seat, tab)) letGo() })
+      socket.once('close', () => { dropTab(seat, tab); seat.held.delete(letGo); far.destroy() })
       far.on('data', (piece) => { if (piece.length > ACTIVE_FRAME) keeper.touch(seat) })
       switchProtocols(socket, pairs(said.rawHeaders))
       if (rest.length) socket.write(rest)

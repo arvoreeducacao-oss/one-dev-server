@@ -1,0 +1,177 @@
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { dirname, extname, join, relative } from 'node:path'
+import { importsOf, targetsOf } from './imports.mjs'
+import { catchesAll } from './layout.mjs'
+
+const OURS = new Set(['app', 'src', 'pages', 'public', 'v', 'soon', 'frozen', 'node_modules', 'package.json', 'tsconfig.json', 'jsconfig.json', 'next-env.d.ts'])
+const COPIED = /^(package\.json|postcss\.config\..+)$/
+const withoutEnd = (path) => path.slice(0, path.length - extname(path).length)
+const wayTo = (from, to) => { const way = relative(dirname(from), to); return way.startsWith('.') ? way : `./${way}` }
+
+export const HEADER = 'x-one-dev-copy'
+export const ownPublic = (name) => `~${name}`
+
+const wrapper = ({ first, root, options }) => `import first from '${first}'
+
+const byCopy = { source: '/:path*', has: [{ type: 'header', key: '${HEADER}', value: '(?<copy>[a-z0-9-]+)' }], destination: '/:copy/:path*' }
+
+export default async (phase, context) => {
+  const one = typeof first === 'function' ? await first(phase, context) : first
+  const shared = globalThis[Symbol.for('one-dev-server')]
+  if (shared) shared.basePath = one.basePath ?? ''
+  return {
+    ...one,
+    outputFileTracingRoot: ${JSON.stringify(root)},
+    turbopack: { ...one.turbopack, root: ${JSON.stringify(root)} },
+    experimental: { ...one.experimental, ...${JSON.stringify(options)} },
+    rewrites: async () => {
+      const said = (await one.rewrites?.()) ?? []
+      const all = Array.isArray(said) ? { afterFiles: said } : said
+      return { beforeFiles: all.beforeFiles ?? [], afterFiles: [...(all.afterFiles ?? []), byCopy], fallback: all.fallback ?? [] }
+    }
+  }
+}
+`
+
+const MISSING = `import { notFound } from 'next/navigation'
+
+export default function Missing() { notFound() }
+`
+
+export const createApp = ({ out, source, main, root, layout, aliases, settings, store, options }) => {
+  const freeze = (roots) => {
+    const names = { has: (path) => existsSync(join(source, path)) && lstatSync(join(source, path)).isFile() }
+    const line = [...roots]
+    const seen = new Set(line)
+    for (const path of line) {
+      const text = readFileSync(join(source, path), 'utf8')
+      const from = join(out, 'frozen', path)
+      let whole = ''
+      let end = 0
+      for (const one of importsOf(text, path, aliases)) {
+        const [target] = one.kind === 'template' ? [] : targetsOf(one, names)
+        if (target === undefined) continue
+        whole += text.slice(end, one.at[0]) + wayTo(from, join(out, 'frozen', one.aim))
+        end = one.at[1]
+        if (!seen.has(target)) { seen.add(target); line.push(target) }
+      }
+      store.put(join('frozen', path), whole + text.slice(end))
+    }
+  }
+
+  const link = (at, to) => {
+    const path = join(out, at)
+    try {
+      if (readlinkSync(path) === to) return
+    } catch {}
+    rmSync(path, { recursive: true, force: true })
+    mkdirSync(dirname(path), { recursive: true })
+    symlinkSync(to, path)
+  }
+
+  const linkTheRest = () => {
+    const taken = new Set([...OURS, ...[layout.config, layout.door, layout.client, layout.start, layout.mdx, layout.intl].filter(Boolean).flatMap((path) => [path.split('/')[0], path.split('/').at(-1)])])
+    for (const one of readdirSync(source)) {
+      if (taken.has(one) || COPIED.test(one) || (one.startsWith('.') && !one.startsWith('.env'))) continue
+      link(one, join(source, one))
+    }
+    if (existsSync(main)) for (const one of readdirSync(main)) if (one.startsWith('.env') && !existsSync(join(source, one))) link(one, join(main, one))
+    if (existsSync(join(source, 'public'))) for (const one of readdirSync(join(source, 'public'))) link(join('public', one), join(source, 'public', one))
+  }
+
+  const labels = (path) => {
+    const all = [...store.copies.keys()].map((name) => [name, store.labelOf(name, path)]).filter(([, label]) => label)
+    const [[, common] = []] = all
+    return { common, apart: all.filter(([, label]) => label !== common) }
+  }
+
+  const nameIn = (path) => path.split('/').at(-1)
+
+  const putDoors = () => {
+    if (layout.door) {
+      const { common, apart } = labels(layout.door)
+      const at = nameIn(layout.door)
+      const way = (label) => `./v/${label}/${withoutEnd(layout.door)}`
+      const word = withoutEnd(at)
+      const matcher = readFileSync(join(source, layout.door), 'utf8').match(/export const config\b[\s\S]*$/)?.[0] ?? ''
+      if (common) {
+        store.put(at, `import * as common from '${way(common)}'
+${apart.map(([, label], i) => `import * as own${i} from '${way(label)}'\n`).join('')}
+const apart = { ${apart.map(([name], i) => `'${name}': own${i}`).join(', ')} }
+
+export const ${word} = (request, event) => {
+  const own = apart[request.headers.get('${HEADER}')] ?? common
+  return (own.${word} ?? own.default)(request, event)
+}
+
+${matcher}`)
+      }
+    }
+    if (layout.intl) {
+      const { common, apart } = labels(layout.intl)
+      const way = (label) => wayTo(join(out, layout.intl), join(out, 'v', label, withoutEnd(layout.intl)))
+      if (common) {
+        store.put(layout.intl, apart.length ? `import { headers } from 'next/headers'
+
+const common = () => import('${way(common)}')
+const apart = { ${apart.map(([name, label]) => `'${name}': () => import('${way(label)}')`).join(', ')} }
+
+export default async (asked) => (await (apart[(await headers()).get('${HEADER}')] ?? common)()).default(asked)
+` : `export { default } from '${way(common)}'\n`)
+      }
+    }
+    if (layout.client) {
+      const { common, apart } = labels(layout.client)
+      const at = nameIn(layout.client)
+      const way = (label) => `./v/${label}/${withoutEnd(layout.client)}`
+      if (common) {
+        store.put(at, apart.length ? `const common = () => require('${way(common)}')
+const apart = { ${apart.map(([name, label]) => `'${name}': () => require('${way(label)}')`).join(', ')} }
+const own = (apart[window.location.hostname.split('.').at(-3)] ?? common)()
+
+export const onRouterTransitionStart = (...all) => own.onRouterTransitionStart?.(...all)
+` : `export * from '${way(common)}'\n`)
+      }
+    }
+  }
+
+  const putMissing = (name) => {
+    const copy = store.copies.get(name)
+    const routes = [...copy.links.keys()].map((at) => at.slice(`app/${name}/`.length))
+    const at = join('app', name, '[...missing]', 'page.js')
+    if (catchesAll(routes) || !routes.some((route) => /^(\([^/]*\)\/)*layout\./.test(route))) return rmSync(join(out, dirname(at)), { recursive: true, force: true })
+    mkdirSync(join(out, dirname(at)), { recursive: true })
+    if (!existsSync(join(out, at))) writeFileSync(join(out, at), MISSING)
+  }
+
+  const open = (name) => {
+    const own = join(store.copies.get(name).dir, 'public')
+    if (existsSync(own)) link(join('public', ownPublic(name)), own)
+    putMissing(name)
+  }
+
+  const close = (name) => {
+    rmSync(join(out, 'public', ownPublic(name)), { force: true })
+    putDoors()
+  }
+
+  const begin = (first) => {
+    linkTheRest()
+    for (const one of readdirSync(source)) if (COPIED.test(one)) cpSync(join(source, one), join(out, one))
+    store.put(layout.settingsName ?? 'tsconfig.json', `${JSON.stringify(settings ?? { compilerOptions: {} }, null, 2)}\n`)
+    store.put('.gitignore', '!*\n/.next/\nnode_modules\n')
+    if (layout.config) freeze([layout.config])
+    else store.put('frozen/next.config.mjs', 'export default {}\n')
+    const config = layout.config ?? 'next.config.mjs'
+    const isTyped = /\.m?ts$/.test(config)
+    store.put(isTyped ? config : 'next.config.mjs', wrapper({ first: `./frozen/${isTyped ? withoutEnd(config) : config}`, root, options }))
+    for (const path of [layout.start, layout.mdx].filter(Boolean)) {
+      freeze([path])
+      store.put(nameIn(path), `export * from './frozen/${withoutEnd(path)}'\n`)
+    }
+    for (const path of store.copies.get(first).names) if (layout.isForAll(path)) link(join('app', nameIn(path)), join(out, 'v', store.labelOf(first, path), path))
+    putDoors()
+  }
+
+  return { begin, open, close, refresh: (name) => { putDoors(); putMissing(name) } }
+}

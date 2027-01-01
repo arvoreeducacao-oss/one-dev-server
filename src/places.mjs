@@ -50,6 +50,7 @@ export const readSettings = (path = places().settings) => {
     port: number(said.port, 4400),
     sleepAfterMinutes: number(said.sleepAfterMinutes, 2),
     sleepWithTabMinutes: number(said.sleepWithTabMinutes, 10),
+    leaveAfterMinutes: number(said.leaveAfterMinutes, 30),
     mostAwake: number(said.mostAwake, Math.min(8, Math.max(2, Math.floor(totalmem() / (4 * GB)))))
   }
 }

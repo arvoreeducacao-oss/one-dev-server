@@ -9,12 +9,15 @@ const atMost = (ms, work) => {
   return Promise.race([work, new Promise((done) => { timer = setTimeout(done, ms) })]).finally(() => clearTimeout(timer))
 }
 
-const planOf = async (copy, url) => {
+export const planOf = async (copy, url, sharedStart) => {
   const port = await freePort()
   const names = new Map()
   const spare = await Promise.all(Array.from({ length: 8 }, freePort))
   const portOf = (name) => names.get(name) || names.set(name, spare.find((one) => one !== port && ![...names.values()].includes(one))).get(name)
-  return { ...readStart(copy, { url, port, portOf }), cwd: copy.dir, port }
+  const start = readStart(copy, { url, port, portOf })
+  if (!copy.shared) return { ...start, cwd: copy.dir, port }
+  const { run, spec } = sharedStart(copy, { port })
+  return { ...start, run: [start.node, ...run], env: { ...start.env, ONE_DEV_SERVER_SHARED: spec }, cwd: copy.dir, port }
 }
 
 export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan = planOf, now = Date.now, tell = () => {} }) => {
