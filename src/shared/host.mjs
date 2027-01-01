@@ -93,10 +93,10 @@ const tellWrite = async (door, names, began) => {
 
 const styleAgain = async () => {
   while (unsure.size) {
+    const lastAt = wroteAt
     await callIfOpen('/quiet', {})
-    const quietAt = Date.now()
     await inLine(async () => {
-      if (wroteAt > quietAt) return
+      if (wroteAt !== lastAt) return
       const places = [...unsure]
       unsure.clear()
       const began = Date.now()
