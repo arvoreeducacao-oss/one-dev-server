@@ -77,6 +77,8 @@ Remove `"shared": true` and everything goes back to one server for each worktree
 
 ### Good to know about it
 
+- The first edit of a file that every page uses, like the root layout or the global styles, makes a new version of all the files above it. The open pages of that worktree compile once more, and the next edits of the same file are quick again.
+- When many worktrees save at the same moment, one process does the work of all of them. Each edit takes longer than it would in a server of its own.
 - What a module keeps in memory, like a cache in a variable, is shared by the worktrees that use the same version of that file.
 - The helpers in `services`, and the values of `env` with words like `{url}` and `{api.url}`, belong to each worktree. The code reads them from `process.env` while it answers a request.
 - `setup` runs once before the process starts: `"setup": "node scripts/copy-assets.mjs"`.
