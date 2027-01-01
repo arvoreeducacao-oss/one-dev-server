@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { call } from '../src/client.mjs'
@@ -205,6 +205,20 @@ test('a copy that does not start says why, and the page cannot run what the log 
   assert.match((await get(gate, 'cart.shop.localhost')).text, /boom <b>1/)
 })
 
+test('a server that never opens its port can be closed, and the next in line opens', async (t) => {
+  const root = tempFolder(t)
+  const gate = await gateFor(t)
+  const stuck = await up(gate, project(join(root, 'stuck'), { plan: { command: "exec node -e 'setInterval(() => {}, 1000)'" } }))
+  await up(gate, project(join(root, 'cart')))
+  const first = get(gate, 'stuck.shop.localhost')
+  await until(async () => (await stateOf(gate, stuck.id)).state === 'opening', 'the stuck copy is opening')
+  const second = get(gate, 'cart.shop.localhost')
+  await call('sleep', { id: stuck.id }, gate.at)
+  assert.equal((await stateOf(gate, stuck.id)).state, 'asleep')
+  assert.match((await first).text, /closed before it opened/)
+  assert.equal((await second).status, 200)
+})
+
 test('a copy that falls opens again on the next visit', async (t) => {
   const gate = await gateFor(t)
   const copy = await up(gate, project(join(tempFolder(t), 'cart')))
@@ -212,6 +226,16 @@ test('a copy that falls opens again on the next visit', async (t) => {
   await until(async () => (await stateOf(gate, copy.id)).trouble === 'left with code 4', 'the reason is kept')
   assert.equal((await get(gate, 'cart.shop.localhost')).status, 200)
   assert.equal((await stateOf(gate, copy.id)).trouble, '')
+})
+
+test('a command installed above the folder is found', async (t) => {
+  const root = tempFolder(t)
+  const dir = project(join(root, 'apps/cart'), { plan: { command: 'exec serve-it' } })
+  mkdirSync(join(root, 'node_modules/.bin'), { recursive: true })
+  writeFileSync(join(root, 'node_modules/.bin/serve-it'), '#!/bin/sh\nexec node server.mjs\n', { mode: 0o755 })
+  const gate = await gateFor(t)
+  await up(gate, dir)
+  assert.equal((await get(gate, 'cart.shop.localhost')).status, 200)
 })
 
 test('helpers open before the server and leave with it', async (t) => {

@@ -1,0 +1,190 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>one-dev-server: one port for every worktree</title>
+<meta name="description" content="A reverse proxy that starts a worktree's dev server when you open its address, and stops it when nobody looks.">
+<meta property="og:title" content="one-dev-server: one port for every worktree">
+<meta property="og:description" content="A reverse proxy that starts a worktree's dev server when you open its address, and stops it when nobody looks.">
+<meta property="og:image" content="https://arvoreeducacao-oss.github.io/one-dev-server/cover.png">
+<meta property="og:type" content="website">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="color-scheme" content="light dark">
+<link rel="icon" href="./icon.svg" type="image/svg+xml">
+<script type="module" src="/src/main.js"></script>
+</head>
+<body>
+<a class="skip" href="#after" data-t="skip">Skip the animation</a>
+<header class="top">
+  <a class="name" href="#top">one-dev-server</a>
+  <nav>
+    <a href="#install" data-t="nav.install">Install</a>
+    <div class="languages" role="group" aria-label="Language">
+      <button type="button" data-language="en" aria-pressed="true">EN</button>
+      <button type="button" data-language="pt" aria-pressed="false">PT</button>
+    </div>
+    <a href="https://github.com/arvoreeducacao-oss/one-dev-server">GitHub</a>
+  </nav>
+</header>
+
+<main id="top">
+  <div class="story">
+    <div class="track" aria-hidden="true">
+      <div class="stage">
+        <canvas></canvas>
+        <div class="tags"></div>
+      </div>
+    </div>
+
+    <section class="step hero">
+      <div class="words">
+        <h1 data-t="hero.title">One port for every worktree</h1>
+        <p data-t="hero.text">A reverse proxy that starts a worktree's dev server when you open its address, and stops it when nobody looks.</p>
+        <p class="actions">
+          <a class="button" href="https://github.com/arvoreeducacao-oss/one-dev-server" data-t="hero.code">See the code</a>
+          <a class="plain" href="#after" data-t="hero.why">Why not one process?</a>
+        </p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="problem.title">Four agents, four servers, 4.3 GB</h2>
+        <p data-t="problem.text">Each agent works in its own git worktree and runs its own <code>next dev</code> on the next free port. Nobody turns them off. Each block here is 128 MB of memory.</p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="port.title">One process listens on port 4400</h2>
+        <p data-t="port.text">Every name that ends in <code>.localhost</code> already points to your own machine, so all the addresses reach the same process. It reads the <code>Host</code> header to know which folder you want.</p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="wake.title">No server yet? The request waits</h2>
+        <p data-t="wake.text">The proxy asks the system for a free port and runs <code>next dev</code> in that folder. When the port accepts a connection, the request goes through and the answer streams back.</p>
+        <p data-t="wake.more">Next.js is not patched or intercepted. It is a normal child process.</p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="live.title">Live reload takes the same road</h2>
+        <p data-t="live.text">The WebSocket of Fast Refresh passes through the proxy. Save a file and the open page changes, as it does on <code>localhost:3000</code>.</p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="sleep.title">Two quiet minutes and the memory is back</h2>
+        <p data-t="sleep.text"><code>SIGTERM</code> goes to the whole process group. The compiled cache stays on disk.</p>
+        <p data-t="sleep.more">A forgotten tab does not wake it: the proxy keeps the browser's side of the WebSocket open and silent, so the page never tries to reconnect.</p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="again.title">The second time costs half</h2>
+        <p data-t="again.text">Half of that first memory was left over from compiling. A new process that reads the cache from disk skips the work: the same four copies fit in 2 GB, and each opens in about 4 seconds.</p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="share.title">What the copies share is the compiled work</h2>
+        <p data-t="share.text">A new worktree can start from the cache of another one. The files are hard-linked, so nothing is compiled twice.</p>
+        <dl class="change">
+          <div><dt data-t="share.time">First open</dt><dd><s data-n>16.7 s</s> <span data-n>5.1 s</span></dd></div>
+          <div><dt data-t="share.cpu">Processor time</dt><dd><s data-n>34.3 s</s> <span data-n>9.4 s</span></dd></div>
+        </dl>
+      </div>
+    </section>
+
+    <section class="step last">
+      <div class="words">
+        <h2 data-t="try.title">Open them yourself</h2>
+        <p data-t="try.text">Three copies may be awake here. Open the fourth, and the one unused for longest leaves. Ten quiet minutes last ten seconds.</p>
+        <div class="copies">
+          <button type="button" data-copy><b>main</b><span class="state"></span></button>
+          <button type="button" data-copy><b>new-cart</b><span class="state"></span></button>
+          <button type="button" data-copy><b>fix-login</b><span class="state"></span></button>
+          <button type="button" data-copy><b>dark-mode</b><span class="state"></span></button>
+        </div>
+        <ol class="log" aria-live="polite" aria-label="gate.log"></ol>
+      </div>
+    </section>
+  </div>
+
+  <section class="why" id="after">
+    <h2 data-t="why.title">Why not put every copy in one Node process?</h2>
+    <p data-t="why.text">We tried it. It uses less memory on the first open, and then it breaks: Next.js keeps state that belongs to the whole process.</p>
+    <ul class="bars">
+      <li style="--size: 4270"><b data-n>4,270 MB</b><span data-t="why.first">four processes, first open</span></li>
+      <li style="--size: 2084"><b data-n>2,084 MB</b><span data-t="why.one">one process, first open</span></li>
+      <li style="--size: 3739"><b data-n>3,739 MB</b><span data-t="why.leak">one process, after closing and opening one copy three times</span></li>
+      <li style="--size: 2045" class="ours"><b data-n>2,045 MB</b><span data-t="why.again">four processes, opened again from the disk cache</span></li>
+    </ul>
+    <div class="reasons">
+      <p data-t="why.a"><strong>Closing one copy broke the others.</strong> They answered 500, and its memory never came back.</p>
+      <p data-t="why.b"><strong>One <code>process.env</code> and one working folder for all.</strong> A copy reads the settings of another.</p>
+      <p data-t="why.c"><strong>A process that leaves gives everything back.</strong> It is the one thing that a shared process cannot do.</p>
+    </div>
+    <p class="note" data-t="why.note">Measured with a real Next.js 16.5 app on a Linux machine with 4 cores and 16&nbsp;GB. The proxy itself uses about 42 MB.</p>
+  </section>
+
+  <section class="any">
+    <h2 data-t="any.title">Next.js needs no setup. Any other server needs one line.</h2>
+    <div class="code" data-tabs>
+      <div role="tablist" aria-label="Server">
+        <button type="button" role="tab" id="tab-next" aria-controls="code-next" aria-selected="true">Next.js</button>
+        <button type="button" role="tab" id="tab-vite" aria-controls="code-vite" aria-selected="false" tabindex="-1">Vite</button>
+        <button type="button" role="tab" id="tab-nest" aria-controls="code-nest" aria-selected="false" tabindex="-1">NestJS</button>
+        <button type="button" role="tab" id="tab-two" aria-controls="code-two" aria-selected="false" tabindex="-1">Web + API</button>
+      </div>
+      <pre id="code-next" role="tabpanel" aria-labelledby="tab-next" tabindex="0"><code>// next.config.ts, optional: a new worktree
+// starts from the cache of another one
+experimental: {
+  turbopackSeedCacheFromWorktree: true
+}</code></pre>
+      <pre id="code-vite" role="tabpanel" aria-labelledby="tab-vite" tabindex="0" hidden><code>// package.json
+"oneDevServer": {
+  "command": "vite --port {port} --strictPort"
+}</code></pre>
+      <pre id="code-nest" role="tabpanel" aria-labelledby="tab-nest" tabindex="0" hidden><code>// package.json
+"oneDevServer": {
+  "command": "nest start --watch"
+}
+
+// the server finds its port in PORT</code></pre>
+      <pre id="code-two" role="tabpanel" aria-labelledby="tab-two" tabindex="0" hidden><code>// package.json
+"oneDevServer": {
+  "services": { "api": "node api.mjs --port {port}" },
+  "command": "next dev --port {port}",
+  "env": { "API_URL": "{api.url}" }
+}</code></pre>
+    </div>
+    <p data-t="any.text">It starts a command, waits for the port and passes bytes. This page was built behind it, with Vite.</p>
+  </section>
+
+  <section class="install" id="install">
+    <h2 data-t="install.title">Install</h2>
+    <div class="code">
+      <pre tabindex="0"><code>npm install --global github:arvoreeducacao-oss/one-dev-server
+cd ~/wt/new-cart
+one-dev-server up</code></pre>
+      <button type="button" class="copy" data-copy-text="npm install --global github:arvoreeducacao-oss/one-dev-server" data-t="install.copy">Copy</button>
+    </div>
+    <p data-t="install.text">Node 22 or newer, on macOS or Linux. It has no dependencies, listens only on your computer and comes with a skill that teaches a coding agent to use the address.</p>
+  </section>
+</main>
+
+<footer>
+  <p>Apache-2.0</p>
+  <p data-t="foot"><a href="https://github.com/arvoreeducacao-oss">Open source at Árvore</a></p>
+</footer>
+<noscript><style>.stage{display:none}</style></noscript>
+</body>
+</html>

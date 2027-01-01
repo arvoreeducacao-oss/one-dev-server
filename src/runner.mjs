@@ -31,7 +31,7 @@ const openLog = (path) => {
   return openSync(path, size > LOG_MOST ? 'w' : 'a', 0o600)
 }
 
-const signal = (pid, name) => {
+const tellGroup = (pid, name) => {
   try { process.kill(-pid, name); return true } catch { return false }
 }
 
@@ -44,10 +44,11 @@ const spawnGroup = ({ run, cwd, env, log }) => {
   return { child, left }
 }
 
-const untilItAnswers = async (one, port, what) => {
+const untilItAnswers = async (one, port, what, signal) => {
   let gone = ''
   one.left.then((why) => { gone = why })
   for (const end = Date.now() + START_MOST_MS; Date.now() < end;) {
+    signal?.throwIfAborted()
     if (gone) throw new Error(`${what} ${gone}`)
     if (await answers(port)) return
     await wait(60)
@@ -56,15 +57,15 @@ const untilItAnswers = async (one, port, what) => {
 }
 
 const stopGroup = async ({ child }) => {
-  if (!child.pid || !signal(child.pid, 'SIGTERM')) return
+  if (!child.pid || !tellGroup(child.pid, 'SIGTERM')) return
   for (const end = Date.now() + LEAVE_MOST_MS; Date.now() < end;) {
     await wait(50)
-    if (!signal(child.pid, 0)) return
+    if (!tellGroup(child.pid, 0)) return
   }
-  signal(child.pid, 'SIGKILL')
+  tellGroup(child.pid, 'SIGKILL')
 }
 
-export const startServer = async ({ run, helpers, env, cwd, port, logPath }) => {
+export const startServer = async ({ run, helpers, env, cwd, port, logPath, signal }) => {
   const log = openLog(logPath)
   writeSync(log, `\n[one-dev-server] ${new Date().toISOString()} starting on port ${port}\n`)
   const groups = []
@@ -73,11 +74,11 @@ export const startServer = async ({ run, helpers, env, cwd, port, logPath }) => 
     for (const helper of helpers) {
       const one = spawnGroup({ run: helper.run, cwd, env: { ...env, PORT: String(helper.port) }, log })
       groups.push(one)
-      await untilItAnswers(one, helper.port, helper.name)
+      await untilItAnswers(one, helper.port, helper.name, signal)
     }
     const main = spawnGroup({ run, cwd, env, log })
     groups.push(main)
-    await untilItAnswers(main, port, 'the server')
+    await untilItAnswers(main, port, 'the server', signal)
     return { port, stop, left: main.left, pids: groups.map((one) => one.child.pid) }
   } catch (error) {
     await stop()

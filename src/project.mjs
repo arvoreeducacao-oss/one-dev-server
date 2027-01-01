@@ -49,6 +49,11 @@ export const readCopy = (from, asked = {}) => {
 
 const fill = (text, words) => String(text).replace(/\{([\w.-]+)\}/g, (whole, key) => (key in words ? words[key] : whole))
 
+const binsOf = (dir) => {
+  const up = dirname(dir)
+  return [join(dir, 'node_modules/.bin'), ...(up === dir ? [] : binsOf(up))]
+}
+
 const nextOf = (dir) => {
   try {
     return join(dirname(createRequire(join(dir, 'package.json')).resolve('next/package.json')), 'dist/bin/next')
@@ -67,7 +72,7 @@ export const readStart = (copy, { url, port, portOf }) => {
   })
   const node = copy.node && existsSync(copy.node) ? copy.node : process.execPath
   const env = { ...cleanEnv(), NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1', PORT: String(port) }
-  env.PATH = [join(copy.dir, 'node_modules/.bin'), dirname(node), env.PATH].filter(Boolean).join(delimiter)
+  env.PATH = [...binsOf(copy.dir), dirname(node), env.PATH].filter(Boolean).join(delimiter)
   for (const [key, value] of Object.entries(plan.env || {})) env[key] = fill(value, words)
   return {
     env,
