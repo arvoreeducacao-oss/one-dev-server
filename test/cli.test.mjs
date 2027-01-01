@@ -61,8 +61,7 @@ const olderGate = async (t, home) => {
   const gate = createServer((request, response) => {
     if (closing) {
       response.writeHead(200, { 'content-length': 100 })
-      response.write('{')
-      return setTimeout(() => response.destroy(), 20)
+      return response.write('{')
     }
     response.end(JSON.stringify({ version: '0.0.1', pid: 1 }))
     if (request.url !== '/stop') return
