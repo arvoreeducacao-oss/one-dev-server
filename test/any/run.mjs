@@ -31,7 +31,7 @@ const nest = join(root, 'api')
 mkdirSync(join(nest, 'src'), { recursive: true })
 writeFileSync(join(nest, 'package.json'), JSON.stringify({ name: 'api', oneDevServer: { command: 'nest start --watch', env: { PORT: '{port}' } } }))
 writeFileSync(join(nest, 'nest-cli.json'), JSON.stringify({ sourceRoot: 'src' }))
-writeFileSync(join(nest, 'tsconfig.json'), JSON.stringify({ compilerOptions: { module: 'commonjs', target: 'es2022', outDir: 'dist', rootDir: 'src', experimentalDecorators: true, emitDecoratorMetadata: true, esModuleInterop: true, skipLibCheck: true }, include: ['src'] }))
+writeFileSync(join(nest, 'tsconfig.json'), JSON.stringify({ compilerOptions: { module: 'commonjs', target: 'es2022', outDir: 'dist', rootDir: 'src', experimentalDecorators: true, emitDecoratorMetadata: true, esModuleInterop: true, skipLibCheck: true, types: ['node'] }, include: ['src'] }))
 writeFileSync(join(nest, 'src/main.ts'), `import 'reflect-metadata'
 import { Controller, Get, Module } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'

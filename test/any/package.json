@@ -7,6 +7,7 @@
     "@nestjs/common": "12.7.6",
     "@nestjs/core": "12.7.6",
     "@nestjs/platform-express": "12.7.6",
+    "@types/node": "24.19.5",
     "playwright-core": "1.66.1",
     "reflect-metadata": "0.2.2",
     "rxjs": "7.8.2",

@@ -205,6 +205,20 @@ test('a copy that does not start says why, and the page cannot run what the log 
   assert.match((await get(gate, 'cart.shop.localhost')).text, /boom <b>1/)
 })
 
+test('a server that never opens its port can be closed, and the next in line opens', async (t) => {
+  const root = tempFolder(t)
+  const gate = await gateFor(t)
+  const stuck = await up(gate, project(join(root, 'stuck'), { plan: { command: "exec node -e 'setInterval(() => {}, 1000)'" } }))
+  await up(gate, project(join(root, 'cart')))
+  const first = get(gate, 'stuck.shop.localhost')
+  await until(async () => (await stateOf(gate, stuck.id)).state === 'opening', 'the stuck copy is opening')
+  const second = get(gate, 'cart.shop.localhost')
+  await call('sleep', { id: stuck.id }, gate.at)
+  assert.equal((await stateOf(gate, stuck.id)).state, 'asleep')
+  assert.match((await first).text, /closed before it opened/)
+  assert.equal((await second).status, 200)
+})
+
 test('a copy that falls opens again on the next visit', async (t) => {
   const gate = await gateFor(t)
   const copy = await up(gate, project(join(tempFolder(t), 'cart')))

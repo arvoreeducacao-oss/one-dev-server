@@ -81,7 +81,7 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
     about: () => ({ version: VERSION, pid: process.pid, port: settings.port }),
     up: (said) => { const copy = add(said); save(); return { id: copy.id, url: urlOf(copy), dir: copy.dir } },
     list,
-    sleep: async (said) => { const copy = find(said); await keeper.sleep(keeper.seatOf(copy), 'asked by a person'); return { id: copy.id } },
+    sleep: async (said) => { const copy = find(said); await keeper.close(keeper.seatOf(copy), 'asked by a person'); return { id: copy.id } },
     remove: async (said) => { const copy = find(said); await forget(copy); return { id: copy.id } },
     log: (said) => { const copy = find(said); return { id: copy.id, path: keeper.logOf(copy) } },
     stop: ({ pid = process.pid }) => { if (pid === process.pid) setImmediate(close); return {} }

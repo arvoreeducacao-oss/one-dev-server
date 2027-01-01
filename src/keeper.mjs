@@ -2,7 +2,12 @@ import { join } from 'node:path'
 import { lastLines, readStart } from './project.mjs'
 import { freePort, startServer } from './runner.mjs'
 
-const FIRST_ANSWER_MOST_MS = 120_000
+const LANE_MOST_MS = 90_000
+
+const atMost = (ms, work) => {
+  let timer
+  return Promise.race([work, new Promise((done) => { timer = setTimeout(done, ms) })]).finally(() => clearTimeout(timer))
+}
 
 const planOf = async (copy, url) => {
   const port = await freePort()
@@ -17,7 +22,7 @@ export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan 
   let lane = Promise.resolve()
 
   const seatOf = (copy) => {
-    if (!seats.has(copy.id)) seats.set(copy.id, { state: 'asleep', server: null, coming: null, leaving: null, first: null, usedAt: 0, busy: 0, tabs: new Set(), held: new Set(), trouble: '' })
+    if (!seats.has(copy.id)) seats.set(copy.id, { state: 'asleep', server: null, coming: null, cancel: null, leaving: null, first: null, usedAt: 0, busy: 0, tabs: new Set(), held: new Set(), trouble: '' })
     return Object.assign(seats.get(copy.id), { copy })
   }
 
@@ -53,12 +58,13 @@ export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan 
     if (oldest) await sleep(oldest, 'another copy needs the room')
   }
 
-  const open = async (seat) => {
-    await seat.leaving
-    await makeRoom()
-    seat.state = 'opening'
+  const open = async (seat, signal) => {
     try {
-      const server = await start({ ...(await plan(seat.copy, urlOf(seat.copy))), logPath: logOf(seat.copy) })
+      await seat.leaving
+      signal.throwIfAborted()
+      await makeRoom()
+      seat.state = 'opening'
+      const server = await start({ ...(await plan(seat.copy, urlOf(seat.copy))), logPath: logOf(seat.copy), signal })
       Object.assign(seat, { server, state: 'awake', trouble: '', first: Promise.withResolvers() })
       touch(seat)
       server.left.then((why) => {
@@ -79,20 +85,23 @@ export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan 
     }
   }
 
-  const firstAnswer = (seat) => {
-    const timer = setTimeout(seat.first.resolve, FIRST_ANSWER_MOST_MS)
-    return seat.first.promise.finally(() => clearTimeout(timer))
-  }
-
   const wake = (seat) => {
     touch(seat)
     if (seat.state === 'awake') return Promise.resolve(seat.server.port)
     if (seat.coming) return seat.coming
     if (seat.state === 'asleep') seat.state = 'waiting'
-    const turn = lane.then(() => open(seat))
+    const before = lane
+    const { signal } = seat.cancel = new AbortController()
+    const turn = before.then(() => open(seat, signal))
     seat.coming = turn.finally(() => { seat.coming = null })
-    lane = turn.then(() => firstAnswer(seat), () => {})
+    lane = before.then(() => atMost(LANE_MOST_MS, turn.then(() => seat.first.promise, () => {})))
     return seat.coming
+  }
+
+  const close = async (seat, why) => {
+    seat.cancel?.abort(new Error('it was closed before it opened'))
+    await seat.coming?.catch(() => {})
+    await sleep(seat, why)
   }
 
   const sweep = () => Promise.all([...seats.values()].map((seat) => {
@@ -104,17 +113,15 @@ export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan 
   const forget = async (id) => {
     const seat = seats.get(id)
     if (!seat) return
-    await seat.coming?.catch(() => {})
-    await sleep(seat, 'the copy was forgotten')
+    await close(seat, 'the copy was forgotten')
     letPagesGo(seat)
     seats.delete(id)
   }
 
   const sleepAll = () => Promise.all([...seats.values()].map(async (seat) => {
-    await seat.coming?.catch(() => {})
-    await sleep(seat, 'the gate is closing')
+    await close(seat, 'the gate is closing')
     letPagesGo(seat)
   }))
 
-  return { seats, seatOf, wake, sleep, sweep, forget, sleepAll, touch, troubleOf: (seat) => ({ why: seat.trouble, log: lastLines(logOf(seat.copy)) }), logOf }
+  return { seats, seatOf, wake, close, sweep, forget, sleepAll, touch, troubleOf: (seat) => ({ why: seat.trouble, log: lastLines(logOf(seat.copy)) }), logOf }
 }
