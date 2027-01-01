@@ -14,6 +14,8 @@ Other agents work on this computer too. Do not run `next dev`, `npm run dev` or 
 
 If the page does not open, run `ods logs`. If the answer says that the server did not open, fix the reason and open the address again.
 
+If the command `ods` does not exist, ask how the team installs it. Do not run `npx ods`: on npm that name belongs to another package.
+
 Useful:
 
 - `ods ls` shows every copy. Do not close a copy that is not yours.
