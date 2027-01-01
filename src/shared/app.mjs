@@ -1,9 +1,9 @@
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
 import { importsOf, targetsOf } from './imports.mjs'
-import { catchesAll } from './layout.mjs'
+import { LOCKS, catchesAll } from './layout.mjs'
 
-const OURS = new Set(['app', 'src', 'pages', 'public', 'v', 'soon', 'frozen', 'node_modules', 'package.json', 'tsconfig.json', 'jsconfig.json', 'next-env.d.ts'])
+const OURS = new Set(['app', 'src', 'pages', 'public', 'v', 'soon', 'frozen', 'node_modules', 'package.json', 'tsconfig.json', 'jsconfig.json', 'next-env.d.ts', ...LOCKS])
 const COPIED = /^(package\.json|postcss\.config\..+)$/
 const withoutEnd = (path) => path.slice(0, path.length - extname(path).length)
 const wayTo = (from, to) => { const way = relative(dirname(from), to); return way.startsWith('.') ? way : `./${way}` }
@@ -11,7 +11,7 @@ const wayTo = (from, to) => { const way = relative(dirname(from), to); return wa
 export const HEADER = 'x-one-dev-copy'
 export const ownPublic = (name) => `~${name}`
 
-const wrapper = ({ first, root, options }) => `import first from '${first}'
+const wrapper = ({ first, root, options: { experimental, ...top } }) => `import first from '${first}'
 
 const byCopy = { source: '/:path*', has: [{ type: 'header', key: '${HEADER}', value: '(?<copy>[a-z0-9-]+)' }], destination: '/:copy/:path*' }
 
@@ -21,9 +21,10 @@ export default async (phase, context) => {
   if (shared) shared.basePath = one.basePath ?? ''
   return {
     ...one,
+    ...${JSON.stringify(top)},
     outputFileTracingRoot: ${JSON.stringify(root)},
     turbopack: { ...one.turbopack, root: ${JSON.stringify(root)} },
-    experimental: { ...one.experimental, ...${JSON.stringify(options)} },
+    experimental: { ...one.experimental, ...${JSON.stringify(experimental)} },
     rewrites: async () => {
       const said = (await one.rewrites?.()) ?? []
       const all = Array.isArray(said) ? { afterFiles: said } : said

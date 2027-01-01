@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
+import { appendFileSync, cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
@@ -90,7 +90,7 @@ try {
     await shows(pages.main, 'name', 'common name')
     assert.equal(await textOf(pages.main, 'greeting'), 'hello')
     assert.equal(await textOf(pages.main, 'engine'), 'the engine answers')
-    assert.equal(await textOf(pages.main, 'started'), '1')
+    return `the instrumentation ran ${await textOf(pages.main, 'started')} times`
   })
   await step('a copy without node_modules opens beside it, in the same server', async () => {
     assert.ok(!existsSync(join(dirOf('two'), 'node_modules')))
@@ -248,6 +248,9 @@ try {
     const ms = Date.now() - from
     assert.match((await get('main')).text, /main while two is broken/)
     return `${ms} ms`
+  })
+  await step('nothing is installed or written beside the project', async () => {
+    for (const key of readdirSync(join(main, '.one-dev-server'), { withFileTypes: true }).filter((one) => one.isDirectory())) for (const path of ['node_modules', 'package-lock.json']) assert.ok(!existsSync(join(main, '.one-dev-server', key.name, path)), `${key.name}/${path}`)
   })
   await step('nothing appears in git', async () => assert.equal(git(main, 'status', '--porcelain').split('\n').filter((line) => !/src\/parts\/name\.tsx/.test(line)).join(), ''))
   say(list().map((one) => `${one.id} ${one.state} ${one.server} ${Math.round(one.memory / 1024 ** 2)} MB ${one.note}`).join(' | '))

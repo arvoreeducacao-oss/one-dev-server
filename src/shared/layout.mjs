@@ -1,6 +1,7 @@
 import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 
+export const LOCKS = ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json']
 const ROUTE_FILE = /^(page|layout|template|loading|error|global-error|not-found|forbidden|unauthorized|default|route|icon\d*|apple-icon\d*|opengraph-image\d*(\.alt)?|twitter-image\d*(\.alt)?|sitemap)\.(tsx?|jsx?|mdx?|ico|png|svg|jpe?g|gif|txt|xml)$/
 const ONE_FOR_ALL = /^(favicon\.ico|(manifest|robots)\.(ts|js|json|webmanifest|txt))$/
 const NEXT_CONFIGS = ['next.config.ts', 'next.config.mts', 'next.config.mjs', 'next.config.js']

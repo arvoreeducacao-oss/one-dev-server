@@ -6,11 +6,10 @@ import { dirname, join, relative } from 'node:path'
 import { readJson } from '../places.mjs'
 import { readPlan } from '../project.mjs'
 import { importsOf, targetsOf } from './imports.mjs'
-import { readLayout } from './layout.mjs'
+import { LOCKS, readLayout } from './layout.mjs'
 import { EDITED, editNext } from './next-edits.mjs'
 import { readTsconfig } from './tsconfig.mjs'
 
-const LOCKS = ['pnpm-lock.yaml', 'package-lock.json', 'yarn.lock', 'bun.lock', 'bun.lockb', 'npm-shrinkwrap.json']
 const LOCAL = /^(workspace|file|link|portal):/
 const AT_THE_TOP = /^(postcss\.config\..+|tsconfig.*\.json|jsconfig\.json|pnpm-workspace\.yaml|\.npmrc|\.babelrc.*|babel\.config\..+)$/
 const ENV = /^\.env(\.local|\.development|\.development\.local)?$/
@@ -146,5 +145,6 @@ export const createPlanner = () => {
 
 const optionsFor = (next) => {
   const schema = readFileSync(join(next, 'dist/server/config-schema.js'), 'utf8')
-  return { ...(schema.includes('turbopackSeedCacheFromWorktree') ? { turbopackSeedCacheFromWorktree: false } : {}), ...(schema.includes('turbopackMemoryEviction') ? { turbopackMemoryEviction: 'full' } : {}) }
+  const known = (all) => Object.fromEntries(Object.entries(all).filter(([name]) => schema.includes(`${name}:`)))
+  return { ...known({ agentRules: false }), experimental: known({ turbopackSeedCacheFromWorktree: false, turbopackMemoryEviction: 'full' }) }
 }

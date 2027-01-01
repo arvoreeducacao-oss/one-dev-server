@@ -171,6 +171,7 @@ const EDITS = [
                 for (const [key, value] of staticMetadataFiles) opts.fsChecker.staticMetadataFiles.set(key, value);
                 opts.fsChecker.dynamicRoutes = sortedRoutes.map(`
   },
+  { file: ROUTES, from: [`let enabledTypeScript = await verifyTypeScript(opts);`], to: `let enabledTypeScript = true;` },
   { file: ROUTES, from: [`if (enabledTypeScript) { var _nextConfig_experimental;`], to: `if (false) { var _nextConfig_experimental;` },
   {
     file: ROUTES,

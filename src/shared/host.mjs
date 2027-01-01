@@ -169,7 +169,7 @@ const woven = new RegExp(`(?:${out.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}/|(?:\
 const hook = new URL('./hook.mjs', import.meta.url).href
 const server = spawn(process.execPath, [join(next, 'dist/bin/next'), 'dev', '--hostname', 'localhost', '--port', String(port)], {
   cwd: out,
-  env: { ...process.env, ONE_DEV_SERVER_LINK: link, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${hook}`.trim() },
+  env: { ...process.env, NEXT_IGNORE_INCORRECT_LOCKFILE: '1', ONE_DEV_SERVER_LINK: link, NODE_OPTIONS: `${process.env.NODE_OPTIONS ?? ''} --import ${hook}`.trim() },
   stdio: ['ignore', 'pipe', 'pipe']
 })
 for (const stream of [server.stdout, server.stderr]) createInterface({ input: stream }).on('line', (text) => console.log(text.replace(woven, '')))
