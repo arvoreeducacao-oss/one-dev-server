@@ -162,5 +162,5 @@ export const createPlanner = () => {
 const optionsFor = (next) => {
   const schema = readFileSync(join(next, 'dist/server/config-schema.js'), 'utf8')
   const known = (all) => Object.fromEntries(Object.entries(all).filter(([name]) => schema.includes(`${name}:`)))
-  return { ...known({ agentRules: false }), experimental: known({ turbopackSeedCacheFromWorktree: false, turbopackMemoryEviction: 'full' }) }
+  return { ...known({ agentRules: false }), experimental: known({ turbopackSeedCacheFromWorktree: false }) }
 }
