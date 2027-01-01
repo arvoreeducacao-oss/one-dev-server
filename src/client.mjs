@@ -3,7 +3,7 @@ import { closeSync, openSync } from 'node:fs'
 import { request } from 'node:http'
 import { fileURLToPath } from 'node:url'
 import { VERSION } from './gate.mjs'
-import { makePlaces, places } from './places.mjs'
+import { cleanEnv, makePlaces, places } from './places.mjs'
 import { lastLines } from './project.mjs'
 
 const OPEN_MOST_MS = 10_000
@@ -43,7 +43,7 @@ export const ensureGate = async (at = makePlaces()) => {
     await waitForClose(at)
   }
   const log = openSync(at.gateLog, 'a', 0o600)
-  const child = spawn(process.execPath, [fileURLToPath(new URL('./gate-main.mjs', import.meta.url))], { cwd: at.root, detached: true, stdio: ['ignore', log, log] })
+  const child = spawn(process.execPath, [fileURLToPath(new URL('./gate-main.mjs', import.meta.url))], { cwd: at.root, env: { ...cleanEnv(), ONE_DEV_SERVER_HOME: at.root }, detached: true, stdio: ['ignore', log, log] })
   closeSync(log)
   let gone = false
   child.once('exit', () => { gone = true })
