@@ -2,17 +2,19 @@ import { existsSync, mkdirSync, readFileSync, readdirSync, renameSync, rmSync, s
 import { dirname, join, relative } from 'node:path'
 import { HAS_IMPORTS } from './imports.mjs'
 import { createReader, nameTrees, sumOf } from './project.mjs'
+import { isTailwindEntry, withSources } from './tailwind.mjs'
 
 const same = (one, other) => one.length === other.length && one.every((value, at) => value.aim === other[at].aim && value.kind === other[at].kind)
 const wayFrom = (from, to) => { const way = relative(dirname(from), to); return way.startsWith('.') ? way : `./${way}` }
 
-export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new Map(), onMove = async () => {} }) => {
+export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new Map(), onMove = async () => {}, besideSources = () => [] }) => {
   const reader = createReader()
   const copies = new Map()
   const users = new Map()
   const versions = new Map()
   const written = new Map()
   const made = new Set()
+  const entries = new Map()
   const placeOf = (label, path) => `${label}/${path}`
   const keyOf = (path, tree) => `${path}@${tree}`
 
@@ -44,7 +46,49 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
     return label
   }
 
+  const labelsOf = (name) => {
+    const { files, labels } = copies.get(name)
+    if (labels) return labels
+    return (copies.get(name).labels = new Set([name, ...[...files.values()].map((file) => file.label)]))
+  }
+
+  const dress = (file, text) => {
+    const place = placeOf(file.label, file.path)
+    entries.set(place, file.path)
+    const labels = [...new Set([...users.get(place)].flatMap((name) => [...labelsOf(name)]))].sort()
+    const from = join(out, 'v', place)
+    for (const label of labels) mkdirSync(join(out, 'v', label), { recursive: true })
+    return withSources(text, {
+      sources: [...labels.map((label) => wayFrom(from, join(out, 'v', label))), ...besideSources().map((one) => wayFrom(from, join(out, one)))],
+      within: (way) => labels.map((label) => wayFrom(from, join(out, 'v', label, dirname(file.path), way)))
+    })
+  }
+
   const bodyOf = (copy, file) => {
+    const plain = plainBodyOf(copy, file)
+    return isTailwindEntry(file.path, plain) ? dress(file, plain.toString('utf8')) : plain
+  }
+
+  const putAll = (copy, paths) => {
+    const isLast = (path) => entries.has(placeOf(copy.files.get(path).label, path)) || path.endsWith('.css')
+    let count = 0
+    for (const path of [...paths].sort((one, other) => isLast(one) - isLast(other))) {
+      const file = copy.files.get(path)
+      if (put(join('v', file.label, path), bodyOf(copy, file))) count += 1
+    }
+    return count
+  }
+
+  const dressAgain = () => {
+    for (const [place, path] of entries) {
+      const [name] = users.get(place) ?? []
+      if (name === undefined) { entries.delete(place); continue }
+      const copy = copies.get(name)
+      try { put(join('v', place), bodyOf(copy, copy.files.get(path))) } catch (error) { if (!error.again && error.code !== 'ENOENT') throw error }
+    }
+  }
+
+  const plainBodyOf = (copy, file) => {
     const body = readFileSync(join(copy.dir, file.path))
     if (sumOf(body) !== file.sum) throw Object.assign(new Error(`${file.path} changed while it was read`), { again: true })
     if (!file.imports.length) return body
@@ -135,11 +179,8 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
       file.label = versions.get(keyOf(path, file.tree)) ?? newLabel(name, path, file.tree)
       addUser(file.label, path, name)
     }
-    let count = 0
-    for (const path of shared.length ? reached : fresh.map(([file]) => file.path)) {
-      const file = copy.files.get(path)
-      if (put(join('v', file.label, path), bodyOf(copy, file))) count += 1
-    }
+    copy.labels = null
+    const count = putAll(copy, shared.length ? reached : fresh.map(([file]) => file.path))
     const links = shared.some((path) => copy.linked.has(path)) ? linksOf(name, copy) : copy.links
     return { written: count, ...(links === copy.links ? { moved: 0, routes: 0 } : await relink(name, copy, links)) }
   }
@@ -183,8 +224,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
       gone.delete(placeOf(file.label, path))
     }
     copies.set(name, copy)
-    let count = 0
-    for (const path of old?.unsure ? copy.files.keys() : fresh) if (put(join('v', copy.files.get(path).label, path), bodyOf(copy, copy.files.get(path)))) count += 1
+    const count = putAll(copy, old?.unsure ? copy.files.keys() : fresh)
     let turned
     if (old) turned = await relink(name, copy, linksOf(name, copy))
     else {
@@ -205,7 +245,9 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
       try {
         const copy = copies.get(name)
         const quick = copy && paths && paths.every((path) => copy.files.has(path)) ? await fork(name, copy, paths) : null
-        return quick ?? await readAll(name, dir)
+        const said = quick ?? await readAll(name, dir)
+        dressAgain()
+        return said
       } catch (error) {
         if (!error.again || turn === 5) throw error
         const copy = copies.get(name)
@@ -228,6 +270,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
       drop(join('v', place))
     }
     copies.delete(name)
+    dressAgain()
     return true
   }
 

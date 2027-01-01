@@ -4,6 +4,7 @@ import { dirname, join, relative, resolve } from 'node:path'
 import { test } from 'node:test'
 import { importsOf } from '../src/shared/imports.mjs'
 import { createStore } from '../src/shared/store.mjs'
+import { isTailwindEntry, withSources } from '../src/shared/tailwind.mjs'
 import { readTsconfig } from '../src/shared/tsconfig.mjs'
 import { tempFolder } from './helpers.mjs'
 
@@ -28,6 +29,11 @@ const open = (t, { copies = 3, files }) => {
   return { root, out, names, store, moves, dirOf: (name) => join(root, name) }
 }
 
+const plain = (text) => text.replace(' source(none)', '').replace(/\n\n@source "[\s\S]*$/, '\n')
+const sourcesIn = ({ out }, label) => {
+  const at = join(out, 'v', label, 'src/styles/all.css')
+  return [...readFileSync(at, 'utf8').matchAll(/@source "([^"]+)";/g)].map(([, way]) => relative(join(out, 'v'), resolve(dirname(at), way)))
+}
 const withoutWays = (text) => text.replace(/(['"`(])(@\/|\.\.?\/)[^'"`)\n]*(['"`)])/g, '$1way$3')
 
 const check = ({ out, names, store, dirOf }) => {
@@ -38,7 +44,7 @@ const check = ({ out, names, store, dirOf }) => {
       const at = join(out, 'v', file.label, file.path)
       const real = readFileSync(join(dirOf(name), file.path), 'utf8')
       const made = readFileSync(at, 'utf8')
-      assert.equal(withoutWays(made), withoutWays(real), `${name} sees its own ${file.path}`)
+      assert.equal(withoutWays(plain(made)), withoutWays(real), `${name} sees its own ${file.path}`)
       const ways = importsOf(made, file.path, ALIASES)
       for (const [i, targets] of file.targets.entries()) {
         for (const target of targets) {
@@ -81,7 +87,7 @@ test('equal copies share every file, and nothing that no route uses is written',
   const place = open(t, { files: FILES })
   for (const name of place.names) await place.store.sync(name, place.dirOf(name))
   check(place)
-  assert.deepEqual(readdirSync(join(place.out, 'v')), ['c0'])
+  assert.deepEqual(readdirSync(join(place.out, 'v')).filter((one) => readdirSync(join(place.out, 'v', one)).length), ['c0'])
   assert.equal(place.store.labelOf('c0', 'src/parts/nobody.ts'), undefined)
   assert.equal(place.store.labelOf('c0', 'src/parts/kind.ts'), undefined)
   const css = readFileSync(join(place.out, 'v/c0/src/styles/all.css'), 'utf8')
@@ -177,4 +183,32 @@ test('tsconfig paths are read with comments, extends and baseUrl', (t) => {
   assert.deepEqual(settings.compilerOptions, { jsx: 'preserve', strict: true })
   write(join(dir, 'tsconfig.json'), '{ "compilerOptions": { "baseUrl": "src" } }')
   assert.deepEqual(readTsconfig(dir).aliases, [{ start: '', end: '', whole: false, to: 'src/*' }])
+})
+
+test('Tailwind reads only the files of the copies that use the styles', async (t) => {
+  const all = open(t, { files: FILES })
+  const { store, names, dirOf, out } = all
+  for (const name of names) await store.sync(name, dirOf(name))
+  assert.match(readFileSync(join(out, 'v/c0/src/styles/all.css'), 'utf8'), /^@import 'tailwindcss' source\(none\);/)
+  assert.deepEqual(sourcesIn(all, 'c0'), ['c0', 'c1', 'c2'])
+  write(join(dirOf('c1'), 'src/styles/more.css'), 'a { color: red }\n')
+  await store.sync('c1', dirOf('c1'), ['src/styles/more.css'])
+  assert.deepEqual(sourcesIn(all, 'c0'), ['c0', 'c2'])
+  assert.deepEqual(sourcesIn(all, 'c1'), ['c0', 'c1'])
+  check(all)
+  store.leave('c2')
+  assert.deepEqual(sourcesIn(all, 'c0'), ['c0'])
+  check(all)
+})
+
+test('the source of the import and a source of the project are kept', () => {
+  const sources = ['../v/one', '../v/two']
+  const within = (way) => sources.map((one) => `${one}/src/${way}`)
+  const dress = (text) => withSources(text, { sources, within })
+  assert.equal(dress("@import 'tailwindcss' prefix(tw);\n"), "@import 'tailwindcss' prefix(tw) source(none);\n\n@source \"../v/one\";\n@source \"../v/two\";\n")
+  assert.equal(dress("@import 'tailwindcss' source('parts');\n"), "@import 'tailwindcss' source(none);\n\n@source \"../v/one/src/parts\";\n@source \"../v/two/src/parts\";\n")
+  assert.equal(dress('@import "tailwindcss" source(none);\n@source "x";\n'), '@import "tailwindcss" source(none);\n@source "x";\n')
+  assert.equal(dress('@tailwind utilities;\n'), '@tailwind utilities source(none);\n\n@source "../v/one";\n@source "../v/two";\n')
+  assert.equal(isTailwindEntry('a.css', '@import "tailwindcss/theme" layer(theme);\n'), false)
+  assert.equal(isTailwindEntry('a.css', '@import "tailwindcss/utilities.css" layer(utilities);\n'), true)
 })

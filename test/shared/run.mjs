@@ -243,6 +243,36 @@ try {
     const answers = await Promise.all(['four', 'five'].flatMap((name) => ['', '/other', '/items/1'].map((path) => get(name, path))))
     assert.deepEqual(answers.map((one) => one.code), [200, 200, 200, 200, 200, 200])
   })
+  await step('Tailwind reads the files of the copies, and nothing that Next.js wrote', async () => {
+    const [key] = readdirSync(join(main, '.one-dev-server')).filter((one) => existsSync(join(main, '.one-dev-server', one, '.next')))
+    writeFileSync(join(main, '.one-dev-server', key, '.next/dev/seen.js'), "'pt-[77px]'\n")
+    write('four', 'src/parts/name.tsx', 'export const Name = () => <span id="inner" className="pt-[17px]">four</span>\n')
+    pages.four = await open('four')
+    pages.five = await open('five')
+    await until(async () => (await pages.four.$eval('#inner', (one) => getComputedStyle(one).paddingTop)) === '17px', 'the class has a style')
+    const sheet = await pages.four.$eval('link[rel=stylesheet]', (one) => one.href)
+    assert.doesNotMatch(await (await fetch(sheet)).text(), /77px/)
+  })
+  const marked = (name, mark) => until(() => pages[name].evaluate(() => getComputedStyle(document.body).getPropertyValue('--mark')).then((got) => got === mark || got), `${name} has the style ${mark}`)
+  const mark = (name, text) => write(name, 'src/app/more.css', `.framed { border: 3px solid rgb(1, 2, 3) }\nbody { --mark:${text} }\n`)
+  await step('every copy saves its styles at the same time', async () => {
+    const all = ['main', 'two', 'three', 'four', 'five']
+    const times = []
+    for (let turn = 1; turn <= 4; turn += 1) {
+      for (const name of all) mark(name, `${name}-${turn}`)
+      times.push(Math.max(...await Promise.all(all.map((name) => marked(name, `${name}-${turn}`)))))
+    }
+    write('main', 'src/app/more.css', '.framed { border: 3px solid rgb(1, 2, 3) }\n')
+    return `${times.join(' ')} ms`
+  })
+  await step('a page that opens while an edit compiles has the edit', async () => {
+    for (let turn = 1; turn <= 4; turn += 1) {
+      mark('four', `late-${turn}`)
+      await wait(turn * 15)
+      await pages.four.reload({ waitUntil: 'commit' })
+      await marked('four', `late-${turn}`)
+    }
+  })
   await step('a copy with another config has its own server', async () => {
     change('six', 'next.config.ts', "destination: '/other'", "destination: '/items/6'")
     sh(dirOf('six'), 'ln', '-s', join(main, 'node_modules'), 'node_modules')

@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process'
 import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
 import { importsOf, targetsOf } from './imports.mjs'
@@ -38,6 +39,12 @@ const MISSING = `import { notFound } from 'next/navigation'
 
 export default function Missing() { notFound() }
 `
+
+const notIgnored = (dir, names) => {
+  if (!names.length) return names
+  const { status, stdout } = spawnSync('git', ['-C', dir, 'check-ignore', '-z', '--', ...names], { encoding: 'utf8' })
+  return status === 0 ? names.filter((one) => !stdout.split('\0').includes(one)) : names
+}
 
 export const createApp = ({ out, source, main, root, layout, aliases, settings, store, options }) => {
   const freeze = (roots) => {
@@ -83,12 +90,12 @@ export const createApp = ({ out, source, main, root, layout, aliases, settings, 
     symlinkSync(to, path)
   }
 
+  const taken = new Set([...OURS, ...[layout.config, layout.door, layout.client, layout.start, layout.mdx, layout.intl].filter(Boolean).flatMap((path) => [path.split('/')[0], path.split('/').at(-1)])])
+  const rest = readdirSync(source).filter((one) => !taken.has(one) && !COPIED.test(one) && (!one.startsWith('.') || one.startsWith('.env')))
+  const folders = notIgnored(source, rest.filter((one) => statSync(join(source, one), { throwIfNoEntry: false })?.isDirectory()))
+
   const linkTheRest = (names) => {
-    const taken = new Set([...OURS, ...[layout.config, layout.door, layout.client, layout.start, layout.mdx, layout.intl].filter(Boolean).flatMap((path) => [path.split('/')[0], path.split('/').at(-1)])])
-    for (const one of readdirSync(source)) {
-      if (taken.has(one) || COPIED.test(one) || (one.startsWith('.') && !one.startsWith('.env'))) continue
-      link(one, join(source, one), names)
-    }
+    for (const one of rest) link(one, join(source, one), names)
     if (existsSync(main)) for (const one of readdirSync(main)) if (one.startsWith('.env') && !existsSync(join(source, one))) link(one, join(main, one))
     if (existsSync(join(source, 'public'))) for (const one of readdirSync(join(source, 'public'))) link(join('public', one), join(source, 'public', one), names)
   }
@@ -186,5 +193,5 @@ export const onRouterTransitionStart = (...all) => own.onRouterTransitionStart?.
     putDoors()
   }
 
-  return { begin, close, refresh: (name) => { putDoors(); putMissing(name) } }
+  return { begin, close, folders, refresh: (name) => { putDoors(); putMissing(name) } }
 }

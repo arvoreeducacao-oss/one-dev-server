@@ -61,6 +61,7 @@ const store = createStore({
   routeOf,
   rootsOf: (names) => [...[...names].filter((path) => routeOf(path) !== null || forAll(path)), ...beside.filter((path) => names.has(path))],
   hints: new Map(before.versions),
+  besideSources: () => app.folders,
   onMove: (copy, files) => callIfOpen('/moving', { copy, files })
 })
 const app = createApp({ out, source, main, root, layout, aliases, settings, store, options })
@@ -87,8 +88,9 @@ const weave = async (copy) => {
   const paths = copy.changed === 'all' || !now ? undefined : [...copy.changed].filter(matters)
   copy.changed = null
   if (paths?.length === 0) return
-  const began = performance.now()
+  const began = Date.now()
   const said = await store.sync(copy.name, copy.dir, paths)
+  if (now && said.written + said.moved + said.routes) await callIfOpen('/edited', { copy: copy.name, at: began })
   const versions = versionsIn(copy.name)
   if (copy.versions !== versions.join()) {
     copy.versions = versions.join()
@@ -97,7 +99,7 @@ const weave = async (copy) => {
   app.refresh(copy.name)
   if (!now || said.routes) await callIfOpen('/routes', { copy: copy.name })
   keep()
-  tell(`${copy.name}: ${said.written} files written, ${said.moved} routes moved, ${Math.round(performance.now() - began)} ms`)
+  tell(`${copy.name}: ${said.written} files written, ${said.moved} routes moved, ${Date.now() - began} ms`)
 }
 
 const weaveInLine = (copy) => inLine(() => weave(copy))

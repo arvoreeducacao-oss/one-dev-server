@@ -114,14 +114,58 @@ const EDITS = [
     file: HOT,
     from: [`var _clientStates_get; (_clientStates_get = clientStates.get(client)) == null ? void 0 : _clientStates_get.messages.set(id, message);`],
     to: `const state = clientStates.get(client);
-            if (state && meets(copy, state.copy)) state.messages.set(id, message);`
+            if (state && meets(copy, state.copy)) state.messages.set(id, message.hmrVersion === undefined ? message : { ...message, hmrVersion: shared.versionOf(state.copy) });`
   },
+  {
+    file: HOT,
+    from: [`function markClientHmrChange() { if (!clientHmrEventHappened) { clientHmrVersion++; clientHmrEventHappened = true; } }`],
+    to: `function markClientHmrChange(copy) {
+        shared.changed(copy);
+    }`
+  },
+  {
+    file: HOT,
+    from: [`// Pages already observes client output before a browser subscribes.
+            markClientHmrChange();`],
+    to: `markClientHmrChange(copy);`
+  },
+  {
+    file: HOT,
+    from: [`markClientHmrChange(); message.hmrVersion = String(clientHmrVersion);`],
+    to: `markClientHmrChange(copy);
+            message.hmrVersion = shared.versionOf(copy);`
+  },
+  {
+    file: HOT,
+    from: [`// still receive ordinary CSS/JS HMR through their chunk subscriptions.
+                    markClientHmrChange();`],
+    to: `markClientHmrChange(copyOfKey(key));`
+  },
+  { file: HOT, from: [`function sendTurbopackMessage(payload) {`], to: `function sendTurbopackMessage(payload, copy) {` },
+  {
+    file: HOT,
+    from: [`var _clientStates_get; (_clientStates_get = clientStates.get(client)) == null ? void 0 : _clientStates_get.turbopackUpdates.push(payload); } markClientHmrChange();`],
+    to: `const state = clientStates.get(client);
+            if (state && meets(copy, state.copy)) state.turbopackUpdates.push(payload);
+        }
+        markClientHmrChange(copy);`
+  },
+  { file: HOT, from: [`sendTurbopackMessage(initial.value.value);`], to: `sendTurbopackMessage(initial.value.value, state.copy);` },
+  { file: HOT, from: [`sendTurbopackMessage(data.value);`], to: `sendTurbopackMessage(data.value, state.copy);` },
+  { file: HOT, from: [`data: state.turbopackUpdates, hmrVersion: String(clientHmrVersion)`], to: `data: state.turbopackUpdates, hmrVersion: shared.versionOf(state.copy)` },
+  { file: HOT, from: [`parsedData.hmrVersion !== String(clientHmrVersion)`], to: `parsedData.hmrVersion !== shared.versionOf(clientStates.get(client)?.copy)` },
+  { file: HOT, from: [`sessionId, hmrVersion: String(clientHmrVersion)`], to: `sessionId, hmrVersion: shared.versionOf(clientStates.get(client)?.copy)` },
+  { file: HOT, from: [`return String(clientHmrVersion);`], to: `return shared.versionOf(shared.asking());` },
+  { file: HOT, from: [`hmrEventHappened = false; } clientHmrEventHappened = false;`], to: `hmrEventHappened = false;
+                        }
+                        shared.settled();` },
   {
     file: HOT,
     from: [`clientStates.set(client, { clientIssues,`],
     to: `const copy = req.headers['x-one-dev-copy'] ?? null;
                 clientStates.set(client, {
                     copy,
+                    bornAt: shared.isBehind(copy) ? Date.now() : 0,
                     clientIssues,`
   },
   {
@@ -149,7 +193,15 @@ const EDITS = [
   {
     file: HOT,
     from: [`const clientErrors = new Map(errors);`],
-    to: `const clientErrors = new Map(errors);
+    to: `if (state.bornAt) {
+                                const isLate = shared.isLate(state.bornAt);
+                                state.bornAt = 0;
+                                if (isLate) {
+                                    sendToClient(client, { type: _hotreloadertypes.HMR_MESSAGE_SENT_TO_BROWSER.RELOAD_PAGE, data: 'an edit was still compiling when this page opened' });
+                                    continue;
+                                }
+                            }
+                            const clientErrors = new Map(errors);
                             addErrors(clientErrors, new Map(seenBy(state.copy)));`
   },
   { file: HOT, from: [`addErrors(clientErrors, state.clientIssues);`], to: `addErrors(clientErrors, new Map(seenBy(state.copy, state.clientIssues)));` },

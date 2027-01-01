@@ -7,12 +7,18 @@ import { EDITED, editNext } from './next-edits.mjs'
 
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
+const NOTICED_AFTER_MS = 250
+const LATE_FOR_MS = 30_000
 const ROUTE_GROUP = /^\(.*\)$/
 const VERSION = /\/\.one-dev-server\/[^/]+\/v\/(.+)$/
 
 const moved = new Map()
 const reloaded = new Map()
 const uses = new Map()
+const edits = new Map()
+const changes = new Map()
+const counted = new Set()
+let settledAt = 0
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -27,14 +33,15 @@ const filesIn = (dir, all = new Set()) => {
 const envs = new Map()
 const asking = new AsyncLocalStorage()
 process.env = new Proxy(process.env, {
-  get: (all, name) => asking.getStore()?.[name] ?? all[name],
-  has: (all, name) => name in all || name in (asking.getStore() ?? {}),
+  get: (all, name) => asking.getStore()?.env[name] ?? all[name],
+  has: (all, name) => name in all || name in (asking.getStore()?.env ?? {}),
   set: (all, name, value) => { all[name] = value; return true }
 })
 const { emit } = Server.prototype
 Server.prototype.emit = function (name, ...rest) {
-  const env = ['request', 'upgrade'].includes(name) && envs.get(rest[0].headers['x-one-dev-copy'])
-  return env ? asking.run(env, () => emit.call(this, name, ...rest)) : emit.call(this, name, ...rest)
+  const copy = ['request', 'upgrade'].includes(name) ? rest[0].headers['x-one-dev-copy'] : undefined
+  const env = envs.get(copy)
+  return env ? asking.run({ copy, env }, () => emit.call(this, name, ...rest)) : emit.call(this, name, ...rest)
 }
 
 const state = globalThis[Symbol.for('one-dev-server')] = {
@@ -50,6 +57,16 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
     const [, version] = VERSION.exec(filePath) ?? []
     return copy === null || !version || !uses.has(copy) || uses.get(copy).has(version) || ![...uses.values()].some((all) => all.has(version))
   },
+  asking: () => asking.getStore()?.copy,
+  versionOf: (copy) => String((changes.get(null) ?? 0) + (copy ? changes.get(copy) ?? 0 : 0)),
+  changed: (copy = null) => {
+    if (counted.has(copy)) return
+    counted.add(copy)
+    changes.set(copy, (changes.get(copy) ?? 0) + 1)
+  },
+  settled: () => { counted.clear(); settledAt = Date.now() },
+  isBehind: (copy) => (edits.get(copy) ?? 0) > settledAt - NOTICED_AFTER_MS,
+  isLate: (at) => at > Date.now() - LATE_FOR_MS,
   reloaded: (copy) => reloaded.set(copy, Date.now()),
   hasMoved: (copy, page) => {
     const own = plain(page.replace(/\/(page|route)$/, ''))
@@ -79,6 +96,7 @@ const doors = {
     return { basePath: state.basePath }
   },
   uses: ({ copy, versions }) => { uses.set(copy, new Set(versions)) },
+  edited: ({ copy, at }) => { edits.set(copy, at) },
   moving: ({ copy, files }) => {
     const recent = (moved.get(copy) ?? []).filter(([, at]) => at > Date.now() - MOVED_FOR_MS)
     moved.set(copy, [...recent, ...files.map((file) => [file, Date.now()])])
