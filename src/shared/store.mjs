@@ -251,22 +251,5 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
     return [...all].map((path) => files.get(path))
   }
 
-  const jsonErrors = new Map()
-  const jsonErrorOf = ({ path, label, sum }) => {
-    if (!jsonErrors.has(sum)) {
-      try {
-        JSON.parse(readFileSync(join(out, 'v', label, path), 'utf8').replace(/^\uFEFF/, ''))
-        jsonErrors.set(sum, '')
-      } catch (error) {
-        jsonErrors.set(sum, error.message)
-      }
-    }
-    return jsonErrors.get(sum)
-  }
-  const brokenJsonIn = (name, root) => {
-    const file = everyFileOf(name, [root]).find((one) => one.path.endsWith('.json') && jsonErrorOf(one))
-    return file && `${file.path} is not valid JSON: ${jsonErrorOf(file)}`
-  }
-
-  return { sync, leave, sweep, put, labelOf, everyFileOf, brokenJsonIn, copies, users, versions }
+  return { sync, leave, sweep, put, labelOf, everyFileOf, copies, users, versions }
 }

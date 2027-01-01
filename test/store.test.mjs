@@ -178,19 +178,3 @@ test('tsconfig paths are read with comments, extends and baseUrl', (t) => {
   write(join(dir, 'tsconfig.json'), '{ "compilerOptions": { "baseUrl": "src" } }')
   assert.deepEqual(readTsconfig(dir).aliases, [{ start: '', end: '', whole: false, to: 'src/*' }])
 })
-
-test('a broken JSON is found from the file that reaches it', async (t) => {
-  const { store, dirOf, names } = open(t, { copies: 2, files: {
-    'src/app/page.tsx': "import { one } from '@/lib/one'\n",
-    'src/lib/one.ts': "import words from '../../messages/en.json'\nexport const one = words\n",
-    'messages/en.json': '{ "word": 1 }\n'
-  } })
-  write(join(dirOf('c1'), 'messages/en.json'), '{ "word":\n')
-  for (const name of names) await store.sync(name, dirOf(name))
-  assert.equal(store.brokenJsonIn('c0', 'src/app/page.tsx'), undefined)
-  assert.match(store.brokenJsonIn('c1', 'src/app/page.tsx'), /^messages\/en\.json is not valid JSON: /)
-  assert.equal(store.brokenJsonIn('c1', 'messages/other.json'), undefined)
-  write(join(dirOf('c1'), 'messages/en.json'), '{ "word": 2 }\n')
-  await store.sync('c1', dirOf('c1'), ['messages/en.json'])
-  assert.equal(store.brokenJsonIn('c1', 'src/app/page.tsx'), undefined)
-})

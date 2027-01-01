@@ -1,6 +1,7 @@
 const HOT = 'dist/server/dev/hot-reloader-turbopack.js'
 const ROUTES = 'dist/server/lib/router-utils/setup-dev-bundler.js'
 const ISSUES = 'dist/shared/lib/turbopack/utils.js'
+const PAGES = 'dist/server/dev/turbopack-utils.js'
 
 const EDITS = [
   {
@@ -190,10 +191,16 @@ const EDITS = [
     for (const issue of result.issues){
         if (shared && !shared.concerns(shared.copyOfKey(key), issue)) continue;
         if (issue.severity !== 'error' && issue.severity !== 'fatal'`
+  },
+  {
+    file: PAGES,
+    from: [`if (change.issues.some((issue)=>issue.severity === 'error')) {`],
+    to: `const { concerns, copyOfKey } = globalThis[Symbol.for('one-dev-server')];
+                        if (change.issues.some((issue)=>issue.severity === 'error' && concerns(copyOfKey(key), issue))) {`
   }
 ]
 
-export const EDITED = [HOT, ROUTES, ISSUES]
+export const EDITED = [HOT, ROUTES, ISSUES, PAGES]
 
 const shapeOf = (text) => new RegExp(text.trim().split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'g')
 

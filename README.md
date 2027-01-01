@@ -61,7 +61,7 @@ Each worktree keeps its own address, its own files and its own live reload. Only
 
 ### What it changes in Next.js
 
-Nothing in `node_modules`, and nothing in your code. When this server starts, a few lines of three files of Next.js change in memory: an error, a reload or a new route of one worktree stays in the tabs of that worktree. Each change is tested with a list of versions, and it applies only when it finds exactly the code that it knows. With another version, `one-dev-server ls` says why, and each worktree goes back to its own server. Your build and your production never see any of this.
+Nothing in `node_modules`, and nothing in your code. When this server starts, a few lines of four files of Next.js change in memory: an error, a reload or a new route of one worktree stays in the tabs of that worktree. Each change is tested with a list of versions, and it applies only when it finds exactly the code that it knows. With another version, `one-dev-server ls` says why, and each worktree goes back to its own server. Your build and your production never see any of this.
 
 ### When a worktree has its own server
 
