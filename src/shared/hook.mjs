@@ -87,11 +87,11 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
   renderedAs: (copy) => `${state.versionOf(copy)}@${Date.now()}`,
   isStale: (page, seen) => {
     const [version, at] = seen.split('@')
-    if (at !== undefined) page.askedAt = Math.min(page.askedAt, Number(at))
-    const now = Date.now()
-    const since = now - page.bornAt < OPENS_WITHIN_MS ? page.askedAt : now - OPENS_WITHIN_MS
+    const isOpening = at !== undefined && Date.now() - page.bornAt < OPENS_WITHIN_MS
+    const editedAt = edits.get(page.copy) ?? 0
     const restyledAt = restyles.get(page.copy) ?? 0
-    if ((edits.get(page.copy) ?? 0) > since - NOTICED_WITHIN_MS || (restyledAt > since && (isBuilding || endedAt < restyledAt))) makeLate(page)
+    const isRestyling = isBuilding || endedAt < restyledAt
+    if (isOpening && (editedAt > at - NOTICED_WITHIN_MS || (restyledAt > at && isRestyling))) makeLate(page)
     return version !== state.versionOf(page.copy)
   },
   starts: () => {
@@ -104,8 +104,7 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
     counted.clear()
   },
   opens: (copy, reload) => {
-    const now = Date.now()
-    const page = { copy, reload, bornAt: now, askedAt: now, readyAt: 0, waiting: 0, isLate: false }
+    const page = { copy, reload, bornAt: Date.now(), readyAt: 0, waiting: 0, isLate: false }
     pages.add(page)
     return page
   },
