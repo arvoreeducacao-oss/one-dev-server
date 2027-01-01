@@ -57,6 +57,18 @@ test('a body reaches the copy and a tenant address reaches the same copy', async
   assert.equal(said.json().body.length, 200_000)
 })
 
+test('a redirect stays at the address of the copy', async (t) => {
+  const gate = await gateFor(t)
+  await up(gate, project(join(tempFolder(t), 'cart')))
+  const to = async (where) => (await get(gate, 'cart.shop.localhost', `/to?${encodeURIComponent(where)}`)).headers.location
+  const address = `http://cart.shop.localhost:${gate.port}`
+  assert.equal(await to('http://localhost:PORT/login?next=1'), `${address}/login?next=1`)
+  assert.equal(await to('http://127.0.0.1:PORT'), address)
+  assert.equal(await to('/login'), '/login')
+  assert.match(await to('http://localhost:PORT1/other'), /^http:\/\/localhost:\d+\/other$/)
+  assert.match(await to('https://example.com/?back=http://localhost:PORT/'), /^https:\/\/example\.com\/\?back=http:\/\/localhost:\d+\/$/)
+})
+
 test('the copy does not see the variables of who started the gate', async (t) => {
   process.env.ODS_TEST_SECRET = 'do not pass'
   t.after(() => { delete process.env.ODS_TEST_SECRET })

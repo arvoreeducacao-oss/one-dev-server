@@ -36,6 +36,8 @@ writeFileSync(join(first, 'app/page.js'), `import { Button } from './button'
 async function save() { 'use server'; return 'yes' }
 export default function Page() { return <main><h1>copy NAME</h1><Button save={save} /></main> }
 `)
+mkdirSync(join(first, 'app/old'))
+writeFileSync(join(first, 'app/old/route.js'), "export const GET = (request) => Response.redirect(new URL('/', request.url))\n")
 execFileSync('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: first, stdio: 'inherit' })
 say(`next ${JSON.parse(readFileSync(join(first, 'node_modules/next/package.json'), 'utf8')).version} is installed`)
 const names = ['one', 'two', 'three', 'four']
@@ -81,6 +83,11 @@ try {
   await page.click('#save')
   await until(async () => await page.textContent('#save') === 'saved yes', 'the server action answers')
   say('a server action works behind the address')
+  const moved = await browser.newPage()
+  await moved.goto(`${urls[1]}/old`)
+  assert.equal(moved.url(), `${urls[1]}/`)
+  await moved.close()
+  say('a redirect stays at the address')
 
   await until(() => names.slice(0, 2).every((name) => stateOf(name).state === 'asleep'), 'the still pages let the copies sleep')
   show()

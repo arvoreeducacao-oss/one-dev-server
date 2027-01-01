@@ -41,6 +41,7 @@ if (process.env.FALL) { console.error('boom <b>' + process.env.FALL + '</b>'); p
 const server = createServer(async (request, response) => {
   if (request.url === '/slow') await new Promise((done) => setTimeout(done, 700))
   if (request.url === '/fall') { console.error('fell on request'); process.exit(4) }
+  if (request.url.startsWith('/to?')) { response.writeHead(307, { location: decodeURIComponent(request.url.slice(4)).replace('PORT', process.env.PORT) }); return response.end() }
   if (request.url === '/events') { response.writeHead(200, { 'content-type': 'text/event-stream' }); return response.write('data: hi\\n\\n') }
   let body = ''
   for await (const piece of request) body += piece

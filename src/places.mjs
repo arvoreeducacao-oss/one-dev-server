@@ -3,6 +3,9 @@ import { homedir, totalmem } from 'node:os'
 import { join } from 'node:path'
 
 const GB = 1024 ** 3
+const KEPT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'NODE_EXTRA_CA_CERTS']
+
+export const cleanEnv = () => Object.fromEntries(KEPT.filter((key) => process.env[key]).map((key) => [key, process.env[key]]))
 
 export const home = () => process.env.ONE_DEV_SERVER_HOME || join(homedir(), '.one-dev-server')
 

@@ -2,9 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, readFileSync, realpathSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { basename, delimiter, dirname, join } from 'node:path'
-import { readJson } from './places.mjs'
-
-const KEPT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'NODE_EXTRA_CA_CERTS']
+import { cleanEnv, readJson } from './places.mjs'
 
 export const slug = (text) => String(text || '')
   .normalize('NFD')
@@ -68,8 +66,7 @@ export const readStart = (copy, { url, port, portOf }) => {
     return { name, command, port: own }
   })
   const node = copy.node && existsSync(copy.node) ? copy.node : process.execPath
-  const env = { NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1', PORT: String(port) }
-  for (const key of KEPT) if (process.env[key]) env[key] = process.env[key]
+  const env = { ...cleanEnv(), NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1', PORT: String(port) }
   env.PATH = [join(copy.dir, 'node_modules/.bin'), dirname(node), env.PATH].filter(Boolean).join(delimiter)
   for (const [key, value] of Object.entries(plan.env || {})) env[key] = fill(value, words)
   return {

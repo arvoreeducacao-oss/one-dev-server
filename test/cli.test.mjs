@@ -4,6 +4,8 @@ import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
+import { call } from '../src/client.mjs'
+import { places } from '../src/places.mjs'
 import { freePort } from '../src/runner.mjs'
 import { atEnd, get, isAlive, project, tempFolder, until } from './helpers.mjs'
 
@@ -39,17 +41,28 @@ test('up prints the address, ls shows it and stop closes everything', async (t) 
 })
 
 test('a gate that was killed leaves nothing behind for the next one', async (t) => {
-  const { root, port, ods } = await setUp(t)
+  const { root, home, port, ods } = await setUp(t)
   const dir = project(join(root, 'cart'))
   await ods(dir, 'up')
   const { pid } = (await get({ port }, 'cart.shop.localhost')).json()
-  const { pid: gate } = JSON.parse(await new Promise((done) => execFile('sh', ['-c', `curl -s --unix-socket "${join(root, 'home/gate.sock')}" -X POST http://gate/about`], (_, out) => done(out))))
+  const { pid: gate } = await call('about', {}, places(home))
   process.kill(gate, 'SIGKILL')
   await until(() => !isAlive(gate), 'the gate is gone')
   assert.equal(isAlive(pid), true)
   await ods(dir, 'up')
   await until(() => !isAlive(pid), 'the server left behind is gone')
   assert.equal((await get({ port }, 'cart.shop.localhost')).status, 200)
+})
+
+test('the gate belongs to nobody: it carries nothing of who opened it', async (t) => {
+  process.env.ODS_WHO_OPENED = 'one-agent'
+  t.after(() => { delete process.env.ODS_WHO_OPENED })
+  const { root, home, ods } = await setUp(t)
+  await ods(project(join(root, 'cart')), 'up')
+  const { pid } = await call('about', {}, places(home))
+  const seen = await new Promise((done) => execFile('ps', ['eww', '-o', 'command=', '-p', String(pid)], (_, out) => done(out)))
+  assert.match(seen, /ONE_DEV_SERVER_HOME=/)
+  assert.doesNotMatch(seen, /ODS_WHO_OPENED/)
 })
 
 test('a folder that is not a project gets a clear answer', async (t) => {
