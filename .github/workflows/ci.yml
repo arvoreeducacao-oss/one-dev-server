@@ -27,6 +27,15 @@ jobs:
         with:
           node-version: ${{ matrix.node }}
       - run: npm test
+  container:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container: node:24
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          persist-credentials: false
+      - run: npm test
   next:
     runs-on: ubuntu-latest
     timeout-minutes: 12

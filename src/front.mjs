@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { createServer, request as ask } from 'node:http'
+import { LOOPBACK } from './runner.mjs'
 import { HEADER } from './shared/app.mjs'
 import { ownWay } from './shared/public.mjs'
 
@@ -154,7 +155,7 @@ export const createFront = ({ copyOf, copies, keeper, seatOf, units, urlOf }) =>
     let inner
     response.once('close', () => { if (!response.writableFinished) inner?.destroy() })
     const forward = () => {
-      inner = ask({ host: 'localhost', port, agent: false, method: request.method, path, headers: headersFor(request, { copy: seat.copy.shared && copy }) }, answer)
+      inner = ask({ ...LOOPBACK, port, agent: false, method: request.method, path, headers: headersFor(request, { copy: seat.copy.shared && copy }) }, answer)
       inner.once('error', (error) => {
         if (hasNoBody && error.code === 'ECONNREFUSED' && seat.server === server && Date.now() - began < RESTART_MOST_MS && !response.destroyed) return setTimeout(forward, 200)
         first.resolve()
@@ -179,7 +180,7 @@ export const createFront = ({ copyOf, copies, keeper, seatOf, units, urlOf }) =>
       return answerAndStaySilent(request, socket)
     }
 
-    const inner = ask({ host: 'localhost', port: seat.server.port, agent: false, method: request.method, path: request.url, headers: headersFor(request, { keepConnection: true, copy: seat.copy.shared && copy }) })
+    const inner = ask({ ...LOOPBACK, port: seat.server.port, agent: false, method: request.method, path: request.url, headers: headersFor(request, { keepConnection: true, copy: seat.copy.shared && copy }) })
     inner.once('error', letGo)
     inner.once('response', letGo)
     inner.once('upgrade', (said, far, rest) => {

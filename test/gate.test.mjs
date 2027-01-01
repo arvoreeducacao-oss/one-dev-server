@@ -32,6 +32,18 @@ test('two folders with the same name get two addresses', async (t) => {
   assert.equal(two.url, `http://cart-2.shop.localhost:${gate.port}`)
 })
 
+test('a server is found on any of the two local addresses', async (t) => {
+  const root = tempFolder(t)
+  const gate = await gateFor(t)
+  for (const [name, LISTEN] of [['four', '127.0.0.1'], ['six', '::1']]) {
+    const copy = await up(gate, project(join(root, name), { plan: { env: { LISTEN } } }))
+    const said = await get(gate, `${copy.id}.localhost`)
+    assert.equal(said.status, 200)
+    const live = await tab(gate, `${copy.id}.localhost`)
+    await until(() => live.connected, 'the live connection')
+  }
+})
+
 test('an address starts nothing until somebody opens it', async (t) => {
   const dir = project(join(tempFolder(t), 'cart'))
   const gate = await gateFor(t)

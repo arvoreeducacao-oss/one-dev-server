@@ -17,8 +17,12 @@ export const freePort = () => new Promise((done, fail) => {
   })
 })
 
+const LOOPBACKS = [{ address: '127.0.0.1', family: 4 }, { address: '::1', family: 6 }]
+
+export const LOOPBACK = { host: 'localhost', autoSelectFamily: true, lookup: (name, options, done) => done(null, LOOPBACKS) }
+
 const answers = (port) => new Promise((done) => {
-  const socket = connect({ host: 'localhost', port })
+  const socket = connect({ ...LOOPBACK, port })
   const say = (yes) => { socket.destroy(); done(yes) }
   socket.once('connect', () => say(true))
   socket.once('error', () => say(false))

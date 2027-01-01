@@ -57,7 +57,7 @@ server.on('upgrade', (request, socket) => {
   socket.on('data', (piece) => socket.write(piece))
   socket.on('error', () => {})
 })
-server.listen(Number(process.env.PORT), 'localhost')
+server.listen(Number(process.env.PORT), process.env.LISTEN || 'localhost')
 `
 
 export const project = (dir, { name = 'shop', plan = {} } = {}) => {
