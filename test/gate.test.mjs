@@ -16,7 +16,7 @@ test('a worktree is named after its folder and the main checkout is main', async
   git(main, 'init', '-q')
   git(main, 'add', '.')
   git(main, 'commit', '-qm', 'one')
-  git(main, 'worktree', 'add', '-q', join(root, '.wt-New_Cart'))
+  git(main, 'worktree', 'add', '-q', '-b', 'new-cart', join(root, '.wt-New_Cart'))
   const gate = await gateFor(t)
   assert.equal((await up(gate, main)).id, 'main.shop')
   assert.equal((await up(gate, join(root, '.wt-New_Cart'))).id, 'new-cart.shop')
@@ -137,6 +137,17 @@ test('a forgotten page does not wake a sleeping copy', async (t) => {
   await get(gate, 'cart.shop.localhost')
   await until(() => live.closed, 'the page is told to come back')
   assert.equal(await stream, 'cut')
+})
+
+test('closing the gate lets every page go', async (t) => {
+  const gate = await gateFor(t)
+  await up(gate, project(join(tempFolder(t), 'cart')))
+  const waiting = await tab(gate, 'cart.shop.localhost')
+  await get(gate, 'cart.shop.localhost')
+  const open = await tab(gate, 'cart.shop.localhost')
+  await until(() => open.connected, 'the page connects')
+  await gate.close()
+  await until(() => open.closed && waiting.closed, 'the pages are let go')
 })
 
 test('live messages go both ways', async (t) => {

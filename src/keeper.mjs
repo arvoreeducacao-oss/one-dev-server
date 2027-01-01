@@ -23,6 +23,11 @@ export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan 
 
   const logOf = (copy) => join(logs, `${copy.id}.log`)
 
+  const letPagesGo = (seat) => {
+    for (const letGo of [...seat.held]) letGo()
+    seat.held.clear()
+  }
+
   const touch = (seat) => { seat.usedAt = now() }
 
   const sleep = async (seat, why) => {
@@ -64,8 +69,7 @@ export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan 
         tell(`${seat.copy.id} fell: ${why}`)
         void server.stop()
       })
-      for (const letGo of [...seat.held]) letGo()
-      seat.held.clear()
+      letPagesGo(seat)
       tell(`${seat.copy.id} is awake on port ${server.port}`)
       return server.port
     } catch (error) {
@@ -102,13 +106,14 @@ export const createKeeper = ({ settings, logs, urlOf, start = startServer, plan 
     if (!seat) return
     await seat.coming?.catch(() => {})
     await sleep(seat, 'the copy was forgotten')
-    for (const letGo of [...seat.held]) letGo()
+    letPagesGo(seat)
     seats.delete(id)
   }
 
   const sleepAll = () => Promise.all([...seats.values()].map(async (seat) => {
     await seat.coming?.catch(() => {})
     await sleep(seat, 'the gate is closing')
+    letPagesGo(seat)
   }))
 
   return { seats, seatOf, wake, sleep, sweep, forget, sleepAll, touch, troubleOf: (seat) => ({ why: seat.trouble, log: lastLines(logOf(seat.copy)) }), logOf }
