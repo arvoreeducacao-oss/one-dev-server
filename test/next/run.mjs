@@ -3,7 +3,7 @@ import { execFileSync } from 'node:child_process'
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'ods-next-')))
 process.env.ONE_DEV_SERVER_HOME = join(root, 'home')
@@ -22,7 +22,7 @@ const first = join(root, 'one')
 mkdirSync(join(first, 'app'), { recursive: true })
 mkdirSync(join(root, 'home'))
 writeFileSync(join(root, 'home/settings.json'), JSON.stringify({ port: 4400, mostAwake: 3, sleepAfterMinutes: 0.15, sleepWithTabMinutes: 0.15 }))
-writeFileSync(join(first, 'package.json'), JSON.stringify({ name: 'demo', private: true, dependencies: { next: process.env.NEXT_VERSION || 'latest', react: 'latest', 'react-dom': 'latest' } }))
+for (const file of ['package.json', 'package-lock.json']) cpSync(fileURLToPath(new URL(file, import.meta.url)), join(first, file))
 writeFileSync(join(first, 'app/layout.js'), 'export default function Layout({ children }) { return <html lang="en"><body>{children}</body></html> }\n')
 writeFileSync(join(first, 'app/button.js'), `'use client'
 import { useState } from 'react'
@@ -38,14 +38,15 @@ export default function Page() { return <main><h1>copy NAME</h1><Button save={sa
 `)
 mkdirSync(join(first, 'app/old'))
 writeFileSync(join(first, 'app/old/route.js'), "export const GET = (request) => Response.redirect(new URL('/', request.url))\n")
-execFileSync('npm', ['install', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: first, stdio: 'inherit' })
+execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: first, stdio: 'inherit' })
+execFileSync('npm', ['audit', 'signatures'], { cwd: first, stdio: 'inherit' })
 say(`next ${JSON.parse(readFileSync(join(first, 'node_modules/next/package.json'), 'utf8')).version} is installed`)
 const names = ['one', 'two', 'three', 'four']
 for (const name of names.slice(1)) cpSync(first, join(root, name), { recursive: true, verbatimSymlinks: true })
 for (const name of names) writeFileSync(join(root, name, 'app/page.js'), readFileSync(join(first, 'app/page.js'), 'utf8').replace(/copy \w+/, `copy ${name}`))
 
 const trail = []
-const { chromium } = await import('playwright-core')
+const { chromium } = await import(pathToFileURL(join(first, 'node_modules/playwright-core/index.mjs')))
 const browser = await chromium.launch({ channel: 'chrome' })
 const list = () => JSON.parse(ods(root, 'ls', '--json'))
 const stateOf = (name) => list().find((one) => one.id === `${name}.demo`)

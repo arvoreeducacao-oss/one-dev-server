@@ -105,6 +105,7 @@ Run `ods stop` after a change.
 - The server sees `localhost` and its own port. A redirect to that port is sent back to the address of the copy.
 - A check like `location.hostname === 'localhost'` in the browser is false at these addresses. Use `hostname.endsWith('localhost')`.
 - A page that asks for data on a timer keeps its copy awake.
+- The package has no dependencies and runs nothing when it is installed.
 - The gate listens only on this computer and answers only to `.localhost` addresses.
 
 ## Agents
