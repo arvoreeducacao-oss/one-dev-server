@@ -9,7 +9,7 @@
   "files": ["src", "skills", "README.md", "LICENSE"],
   "engines": { "node": ">=22" },
   "scripts": {
-    "test": "node --test --test-concurrency=4 test/*.test.mjs",
+    "test": "node --test --test-concurrency=4 --test-timeout=30000 test/*.test.mjs",
     "test:next": "node test/next/run.mjs"
   }
 }

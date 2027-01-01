@@ -25,6 +25,10 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm test
   next:
+    strategy:
+      fail-fast: false
+      matrix:
+        round: [1, 2, 3, 4, 5]
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
