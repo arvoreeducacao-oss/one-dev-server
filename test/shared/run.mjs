@@ -258,6 +258,7 @@ try {
   await step('every copy saves its styles at the same time', async () => {
     const all = ['main', 'two', 'three', 'four', 'five']
     const times = []
+    await pages.two.reload()
     for (let turn = 1; turn <= 4; turn += 1) {
       for (const name of all) mark(name, `${name}-${turn}`)
       times.push(Math.max(...await Promise.all(all.map((name) => marked(name, `${name}-${turn}`)))))
@@ -271,6 +272,16 @@ try {
       await wait(turn * 15)
       await pages.four.reload({ waitUntil: 'commit' }).catch((error) => { if (!error.message.includes('ERR_ABORTED')) throw error })
       await marked('four', `late-${turn}`)
+    }
+  })
+  await step('an edit that comes while a page connects reaches the page', async () => {
+    for (const [turn, pause] of [0, 15, 40, 90, 200, 600].entries()) {
+      const live = pages.five.waitForEvent('websocket')
+      await pages.five.reload({ waitUntil: 'commit' })
+      await live
+      await wait(pause)
+      mark('five', `young-${turn}`)
+      await marked('five', `young-${turn}`)
     }
   })
   await step('a copy with another config has its own server', async () => {

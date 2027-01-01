@@ -8,7 +8,9 @@ import { EDITED, editNext } from './next-edits.mjs'
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
 const NOTICED_AFTER_MS = 250
-const LATE_FOR_MS = 30_000
+const YOUNG_FOR_MS = 1000
+const OPENS_WITHIN_MS = 30_000
+const RENEW_AFTER_MS = 10_000
 const ROUTE_GROUP = /^\(.*\)$/
 const VERSION = /\/\.one-dev-server\/[^/]+\/v\/(.+)$/
 
@@ -18,6 +20,8 @@ const uses = new Map()
 const edits = new Map()
 const changes = new Map()
 const counted = new Set()
+const asked = new Map()
+const pages = new Set()
 let settledAt = 0
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
@@ -40,8 +44,25 @@ process.env = new Proxy(process.env, {
 const { emit } = Server.prototype
 Server.prototype.emit = function (name, ...rest) {
   const copy = ['request', 'upgrade'].includes(name) ? rest[0].headers['x-one-dev-copy'] : undefined
+  if (copy && name === 'request' && rest[0].headers.accept?.includes('text/html')) asked.set(copy, Date.now())
   const env = envs.get(copy)
   return env ? asking.run({ copy, env }, () => emit.call(this, name, ...rest)) : emit.call(this, name, ...rest)
+}
+
+const renew = (page) => {
+  if (!page.isLate || !pages.has(page)) return
+  page.isLate = false
+  page.reload()
+}
+const makeLate = (page) => {
+  if (page.isLate) return
+  page.isLate = true
+  setTimeout(renew, RENEW_AFTER_MS, page).unref()
+}
+const isBehind = (copy) => {
+  const at = edits.get(copy) ?? 0
+  const since = asked.get(copy) ?? 0
+  return at > settledAt - NOTICED_AFTER_MS || (at > since && since > Date.now() - OPENS_WITHIN_MS)
 }
 
 const state = globalThis[Symbol.for('one-dev-server')] = {
@@ -64,9 +85,27 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
     counted.add(copy)
     changes.set(copy, (changes.get(copy) ?? 0) + 1)
   },
-  settled: () => { counted.clear(); settledAt = Date.now() },
-  isBehind: (copy) => (edits.get(copy) ?? 0) > settledAt - NOTICED_AFTER_MS,
-  isLate: (at) => at > Date.now() - LATE_FOR_MS,
+  settled: () => {
+    counted.clear()
+    settledAt = Date.now()
+    for (const page of pages) renew(page)
+  },
+  opens: (copy, reload) => {
+    const page = { copy, reload, bornAt: Date.now(), readyAt: 0, waiting: 0, isLate: false }
+    pages.add(page)
+    if (isBehind(copy)) makeLate(page)
+    return page
+  },
+  closes: (page) => pages.delete(page),
+  subscribes: async (page, first) => {
+    page.waiting += 1
+    try {
+      return await first
+    } finally {
+      page.waiting -= 1
+      page.readyAt = Date.now()
+    }
+  },
   reloaded: (copy) => reloaded.set(copy, Date.now()),
   hasMoved: (copy, page) => {
     const own = plain(page.replace(/\/(page|route)$/, ''))
@@ -96,7 +135,10 @@ const doors = {
     return { basePath: state.basePath }
   },
   uses: ({ copy, versions }) => { uses.set(copy, new Set(versions)) },
-  edited: ({ copy, at }) => { edits.set(copy, at) },
+  edited: ({ copy, at }) => {
+    edits.set(copy, at)
+    for (const page of pages) if (page.copy === copy && (page.waiting > 0 || at < Math.max(page.bornAt + YOUNG_FOR_MS, page.readyAt))) makeLate(page)
+  },
   moving: ({ copy, files }) => {
     const recent = (moved.get(copy) ?? []).filter(([, at]) => at > Date.now() - MOVED_FOR_MS)
     moved.set(copy, [...recent, ...files.map((file) => [file, Date.now()])])
