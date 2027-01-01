@@ -4,6 +4,7 @@ import { createServer, Server } from 'node:http'
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { EDITED, editNext } from './next-edits.mjs'
+import { cleanWhenIdle } from './rest.mjs'
 
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
@@ -224,6 +225,8 @@ const listen = (path) => {
     }
   }).listen(path).unref()
 }
+
+if (process.argv[1]?.includes('[turbopack-node]')) cleanWhenIdle()
 
 const endings = EDITED.map((file) => `/next/${file}`)
 

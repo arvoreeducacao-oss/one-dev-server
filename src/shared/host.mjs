@@ -6,6 +6,7 @@ import { createInterface } from 'node:readline'
 import { readJson } from '../places.mjs'
 import { createApp } from './app.mjs'
 import { isForAll, readLayout, routeIn } from './layout.mjs'
+import { cleanWhenIdle } from './rest.mjs'
 import { createStore } from './store.mjs'
 import { readTsconfig } from './tsconfig.mjs'
 import { watchFolder } from './watch.mjs'
@@ -191,6 +192,7 @@ const doors = {
   tabs
 }
 
+cleanWhenIdle()
 await enter(first)
 app.begin(first.name)
 
