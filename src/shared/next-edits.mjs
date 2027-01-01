@@ -156,12 +156,16 @@ const EDITS = [
   { file: HOT, from: [`sendTurbopackMessage(initial.value.value);`], to: `sendTurbopackMessage(initial.value.value, state.copy);` },
   { file: HOT, from: [`sendTurbopackMessage(data.value);`], to: `sendTurbopackMessage(data.value, state.copy);` },
   { file: HOT, from: [`data: state.turbopackUpdates, hmrVersion: String(clientHmrVersion)`], to: `data: state.turbopackUpdates, hmrVersion: shared.versionOf(state.copy)` },
-  { file: HOT, from: [`parsedData.hmrVersion !== String(clientHmrVersion)`], to: `parsedData.hmrVersion !== shared.versionOf(clientStates.get(client)?.copy)` },
+  { file: HOT, from: [`parsedData.hmrVersion !== String(clientHmrVersion)`], to: `shared.isStale(clientStates.get(client).page, parsedData.hmrVersion)` },
   { file: HOT, from: [`sessionId, hmrVersion: String(clientHmrVersion)`], to: `sessionId, hmrVersion: shared.versionOf(clientStates.get(client)?.copy)` },
-  { file: HOT, from: [`return String(clientHmrVersion);`], to: `return shared.versionOf(shared.asking());` },
+  { file: HOT, from: [`return String(clientHmrVersion);`], to: `return shared.renderedAs(shared.asking());` },
   { file: HOT, from: [`hmrEventHappened = false; } clientHmrEventHappened = false;`], to: `hmrEventHappened = false;
                         }
                         shared.settled();` },
+  { file: HOT, from: [`case 'start': { updateInProgress = true;`], to: `case 'start':
+                    {
+                        updateInProgress = true;
+                        shared.starts();` },
   {
     file: HOT,
     from: [`clientStates.set(client, { clientIssues,`],

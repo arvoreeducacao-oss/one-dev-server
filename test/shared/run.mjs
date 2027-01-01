@@ -266,18 +266,19 @@ try {
     write('main', 'src/app/more.css', '.framed { border: 3px solid rgb(1, 2, 3) }\n')
     return `${times.join(' ')} ms`
   })
+  const reload = (name) => pages[name].reload({ waitUntil: 'commit' }).catch((error) => { if (!/ERR_ABORTED|Not attached/.test(error.message)) throw error })
   await step('a page that opens while an edit compiles has the edit', async () => {
     for (let turn = 1; turn <= 4; turn += 1) {
       mark('four', `late-${turn}`)
       await wait(turn * 15)
-      await pages.four.reload({ waitUntil: 'commit' }).catch((error) => { if (!error.message.includes('ERR_ABORTED')) throw error })
+      await reload('four')
       await marked('four', `late-${turn}`)
     }
   })
   await step('an edit that comes while a page connects reaches the page', async () => {
-    for (const [turn, pause] of [0, 15, 40, 90, 200, 600].entries()) {
+    for (const [turn, pause] of [0, 15, 40, 90, 200, 600, 1100].entries()) {
       const live = pages.five.waitForEvent('websocket')
-      await pages.five.reload({ waitUntil: 'commit' })
+      await reload('five')
       await live
       await wait(pause)
       mark('five', `young-${turn}`)

@@ -7,10 +7,9 @@ import { EDITED, editNext } from './next-edits.mjs'
 
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
-const NOTICED_AFTER_MS = 250
+const NOTICED_WITHIN_MS = 250
 const YOUNG_FOR_MS = 1000
-const OPENS_WITHIN_MS = 30_000
-const RENEW_AFTER_MS = 10_000
+const LATE_MOST_MS = 10_000
 const ROUTE_GROUP = /^\(.*\)$/
 const VERSION = /\/\.one-dev-server\/[^/]+\/v\/(.+)$/
 
@@ -20,9 +19,8 @@ const uses = new Map()
 const edits = new Map()
 const changes = new Map()
 const counted = new Set()
-const asked = new Map()
 const pages = new Set()
-let settledAt = 0
+let isBuilding = false
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -44,25 +42,22 @@ process.env = new Proxy(process.env, {
 const { emit } = Server.prototype
 Server.prototype.emit = function (name, ...rest) {
   const copy = ['request', 'upgrade'].includes(name) ? rest[0].headers['x-one-dev-copy'] : undefined
-  if (copy && name === 'request' && rest[0].headers.accept?.includes('text/html')) asked.set(copy, Date.now())
   const env = envs.get(copy)
   return env ? asking.run({ copy, env }, () => emit.call(this, name, ...rest)) : emit.call(this, name, ...rest)
 }
 
-const renew = (page) => {
-  if (!page.isLate || !pages.has(page)) return
-  page.isLate = false
-  page.reload()
-}
 const makeLate = (page) => {
   if (page.isLate) return
   page.isLate = true
-  setTimeout(renew, RENEW_AFTER_MS, page).unref()
-}
-const isBehind = (copy) => {
-  const at = edits.get(copy) ?? 0
-  const since = asked.get(copy) ?? 0
-  return at > settledAt - NOTICED_AFTER_MS || (at > since && since > Date.now() - OPENS_WITHIN_MS)
+  const since = Date.now()
+  const look = () => {
+    if (!pages.has(page)) return
+    const now = Date.now()
+    if (now - since < LATE_MOST_MS && (isBuilding || now - (edits.get(page.copy) ?? 0) < NOTICED_WITHIN_MS)) return setTimeout(look, 30).unref()
+    page.isLate = false
+    page.reload()
+  }
+  look()
 }
 
 const state = globalThis[Symbol.for('one-dev-server')] = {
@@ -85,15 +80,21 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
     counted.add(copy)
     changes.set(copy, (changes.get(copy) ?? 0) + 1)
   },
+  renderedAs: (copy) => `${state.versionOf(copy)}@${Date.now()}`,
+  isStale: (page, seen) => {
+    const [version, at] = seen.split('@')
+    if (at !== undefined && !page.isChecked && (edits.get(page.copy) ?? 0) > Number(at) - NOTICED_WITHIN_MS) makeLate(page)
+    page.isChecked = true
+    return version !== state.versionOf(page.copy)
+  },
+  starts: () => { isBuilding = true },
   settled: () => {
+    isBuilding = false
     counted.clear()
-    settledAt = Date.now()
-    for (const page of pages) renew(page)
   },
   opens: (copy, reload) => {
-    const page = { copy, reload, bornAt: Date.now(), readyAt: 0, waiting: 0, isLate: false }
+    const page = { copy, reload, bornAt: Date.now(), readyAt: 0, waiting: 0, isLate: false, isChecked: false }
     pages.add(page)
-    if (isBehind(copy)) makeLate(page)
     return page
   },
   closes: (page) => pages.delete(page),
