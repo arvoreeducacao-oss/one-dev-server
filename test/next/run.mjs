@@ -97,6 +97,17 @@ try {
   assert.ok(names.slice(0, 2).every((name) => stateOf(name).state === 'asleep'), 'open pages did not wake the copies')
   say('two copies slept with their pages open and stayed asleep')
 
+  ods(first, 'stop')
+  ods(first, 'up')
+  await wait(7000)
+  assert.ok(names.slice(0, 2).every((name) => stateOf(name).state === 'asleep'), 'pages that come back to a new gate wake nobody')
+  const third = await open(2)
+  writeFileSync(join(root, 'three/app/page.js'), readFileSync(join(root, 'three/app/page.js'), 'utf8').replace('copy three', 'copy three edited'))
+  await until(async () => await heading(third) === 'copy three edited', 'live reload works beside pages of sleeping copies', 25_000)
+  await third.close()
+  writeFileSync(join(root, 'three/app/page.js'), readFileSync(join(root, 'three/app/page.js'), 'utf8').replace('three edited', 'three'))
+  say('live reload works beside two pages that wait for sleeping copies')
+
   const back = Date.now()
   await page.click('#save')
   await until(() => stateOf('one').state === 'awake', 'a click wakes the copy')

@@ -1,7 +1,9 @@
+import { createHash } from 'node:crypto'
 import { createServer, request as ask } from 'node:http'
 
 const ACTIVE_FRAME = 200
 const LIVE_PATH = /^[^?]*\/(?:_next|@vite|__[\w-]+)(?:\/|$|\?)|[?&]token=/
+const WEBSOCKET_MARK = '258EAFA5-E914-47DA-95CA-C5AB0DC85B11'
 const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding'])
 const ANSI = /\u001b\[[0-9;]*m/g
 
@@ -27,6 +29,16 @@ const headersFor = (request, keepConnection) => {
 const atAddress = (value, port, url) => value.replace(new RegExp(`^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}(?=[/?#]|$)`, 'i'), url)
 
 const pairs = (raw) => Array.from({ length: raw.length / 2 }, (_, at) => [raw[at * 2], raw[at * 2 + 1]])
+
+const switchProtocols = (socket, headers) => socket.write(`HTTP/1.1 101 Switching Protocols\r\n${headers.map(([name, value]) => `${name}: ${value}\r\n`).join('')}\r\n`)
+
+const answerAndStaySilent = (request, socket) => {
+  const { 'sec-websocket-key': key, 'sec-websocket-protocol': wanted } = request.headers
+  const accept = createHash('sha1').update(`${key}${WEBSOCKET_MARK}`).digest('base64')
+  const protocol = wanted ? [['Sec-WebSocket-Protocol', wanted.split(',')[0].trim()]] : []
+  switchProtocols(socket, [['Upgrade', 'websocket'], ['Connection', 'Upgrade'], ['Sec-WebSocket-Accept', accept], ...protocol])
+  socket.resume()
+}
 
 const isStream = (request) => String(request.headers.accept || '').includes('text/event-stream')
 
@@ -99,7 +111,11 @@ export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
     const seat = keeper.seatOf(copy)
     const letGo = () => socket.destroy()
     const live = LIVE_PATH.test(request.url)
-    if (seat.state !== 'awake') return live ? holdQuietly(seat, letGo, (then) => socket.once('close', then)) : letGo()
+    if (seat.state !== 'awake') {
+      if (!live || !request.headers['sec-websocket-key']) return letGo()
+      holdQuietly(seat, letGo, (then) => socket.once('close', then))
+      return answerAndStaySilent(request, socket)
+    }
 
     const inner = ask({ host: 'localhost', port: seat.server.port, agent: false, method: request.method, path: request.url, headers: headersFor(request, true) })
     inner.once('error', letGo)
@@ -122,7 +138,7 @@ export const createFront = ({ copyOf, copies, keeper, urlOf }) => {
       far.once('close', () => { if (seat.tabs.delete(tab)) letGo() })
       socket.once('close', () => { seat.tabs.delete(tab); seat.held.delete(letGo); far.destroy() })
       far.on('data', (piece) => { if (piece.length > ACTIVE_FRAME) keeper.touch(seat) })
-      socket.write(`HTTP/1.1 101 Switching Protocols\r\n${pairs(said.rawHeaders).map(([name, value]) => `${name}: ${value}\r\n`).join('')}\r\n`)
+      switchProtocols(socket, pairs(said.rawHeaders))
       if (rest.length) socket.write(rest)
       if (head.length) far.write(head)
       far.pipe(socket).pipe(far)

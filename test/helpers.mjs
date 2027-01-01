@@ -6,6 +6,8 @@ import { join } from 'node:path'
 import { openGate } from '../src/gate.mjs'
 import { places } from '../src/places.mjs'
 
+const NONCE = Buffer.from('the sample nonce').toString('base64')
+
 export const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
 export const until = async (check, what, most = 8000) => {
@@ -82,16 +84,17 @@ export const get = (gate, host, path = '/', { method = 'GET', headers = {}, body
   asked.end(body)
 })
 
-export const tab = (gate, host, path = '/_next/webpack-hmr') => new Promise((done) => {
-  const asked = request({ host: '127.0.0.1', port: gate.port, path, agent: false, headers: { host: `${host}:${gate.port}`, connection: 'upgrade', upgrade: 'websocket' } })
+export const tab = (gate, host, path = '/_next/webpack-hmr', headers = {}) => new Promise((done) => {
+  const asked = request({ host: '127.0.0.1', port: gate.port, path, agent: false, headers: { host: `${host}:${gate.port}`, connection: 'upgrade', upgrade: 'websocket', 'sec-websocket-version': '13', 'sec-websocket-key': NONCE, ...headers } })
   const state = { closed: false, connected: false, got: '', socket: null }
   asked.once('socket', (socket) => {
     state.socket = socket
     socket.once('close', () => { state.closed = true })
     socket.once('connect', () => done(state))
   })
-  asked.once('upgrade', (_, socket) => {
+  asked.once('upgrade', (said, socket) => {
     state.connected = true
+    state.headers = said.headers
     socket.on('data', (piece) => { state.got += piece })
     socket.on('error', () => {})
   })
