@@ -10,6 +10,7 @@ const ROUTE_MOST_MS = 20_000
 const NOTICED_WITHIN_MS = 250
 const YOUNG_FOR_MS = 1000
 const LATE_MOST_MS = 10_000
+const QUIET_MOST_MS = 30_000
 const ROUTE_GROUP = /^\(.*\)$/
 const VERSION = /\/\.one-dev-server\/[^/]+\/v\/(.+)$/
 
@@ -21,6 +22,8 @@ const changes = new Map()
 const counted = new Set()
 const pages = new Set()
 let isBuilding = false
+let startedAt = 0
+let endedAt = 0
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -87,9 +90,13 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
     page.isChecked = true
     return version !== state.versionOf(page.copy)
   },
-  starts: () => { isBuilding = true },
+  starts: () => {
+    isBuilding = true
+    startedAt = Date.now()
+  },
   settled: () => {
     isBuilding = false
+    endedAt = Date.now()
     counted.clear()
   },
   opens: (copy, reload) => {
@@ -136,9 +143,13 @@ const doors = {
     return { basePath: state.basePath }
   },
   uses: ({ copy, versions }) => { uses.set(copy, new Set(versions)) },
-  edited: ({ copy, at }) => {
-    edits.set(copy, at)
-    for (const page of pages) if (page.copy === copy && (page.waiting > 0 || at < Math.max(page.bornAt + YOUNG_FOR_MS, page.readyAt))) makeLate(page)
+  edited: ({ copies, from, to }) => {
+    for (const copy of copies) edits.set(copy, from)
+    for (const page of pages) if (copies.includes(page.copy) && (page.waiting > 0 || from < Math.max(page.bornAt + YOUNG_FOR_MS, page.readyAt))) makeLate(page)
+    return { isCrossed: (isBuilding && startedAt <= to) || endedAt >= from }
+  },
+  quiet: async () => {
+    for (const end = Date.now() + QUIET_MOST_MS; isBuilding && Date.now() < end;) await wait(10)
   },
   moving: ({ copy, files }) => {
     const recent = (moved.get(copy) ?? []).filter(([, at]) => at > Date.now() - MOVED_FOR_MS)

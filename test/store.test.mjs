@@ -201,6 +201,26 @@ test('Tailwind reads only the files of the copies that use the styles', async (t
   check(all)
 })
 
+test('the styles can be written again, with a mark that changes nothing in them', async (t) => {
+  const { out, names, store, dirOf } = open(t, { files: FILES })
+  for (const name of names) await store.sync(name, dirOf(name))
+  store.takeStyles('c0')
+  write(join(dirOf('c1'), 'src/styles/more.css'), '.more { color: red }\n')
+  await store.sync('c1', dirOf('c1'), ['src/styles/more.css'])
+  const places = store.takeStyles('c1')
+  assert.deepEqual(places.sort(), ['c0/src/styles/all.css', 'c1/src/styles/all.css', 'c1/src/styles/more.css'])
+  assert.deepEqual(store.takeStyles('c1'), ['c1/src/styles/all.css'])
+  const read = (place) => readFileSync(join(out, 'v', place), 'utf8')
+  const before = places.map(read)
+  assert.deepEqual(store.styleAgain(places).sort(), names)
+  for (const [at, place] of places.entries()) assert.equal(read(place), `${before[at]}\n/* 1 */\n`)
+  await store.sync('c1', dirOf('c1'), ['src/styles/more.css'])
+  for (const [at, place] of places.entries()) assert.equal(read(place), `${before[at]}\n/* 1 */\n`)
+  write(join(dirOf('c1'), 'src/styles/more.css'), '.more { color: blue }\n')
+  assert.deepEqual(store.styleAgain(['c1/src/styles/more.css', 'gone/src/styles/more.css']), [])
+  assert.equal(read('c1/src/styles/more.css'), '.more { color: red }\n\n/* 1 */\n')
+})
+
 test('the source of the import and a source of the project are kept', () => {
   const sources = ['../v/one', '../v/two']
   const within = (way) => sources.map((one) => `${one}/src/${way}`)

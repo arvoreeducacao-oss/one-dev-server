@@ -16,6 +16,7 @@ const MANY = 200
 const KEEP_AFTER_MS = 3000
 const SWEEP_AFTER_MS = 120_000
 const OPEN_MOST_MS = 90_000
+const APART_MS = 100
 
 const { source, main, base, root, next, options, out, port, door, link, first } = JSON.parse(process.env.ONE_DEV_SERVER_SHARED)
 delete process.env.ONE_DEV_SERVER_SHARED
@@ -81,6 +82,36 @@ const keep = () => {
 
 const versionsIn = (name) => store.everyFileOf(name, beside).map(({ label, path }) => `${label}/${path}`)
 
+const unsure = new Set()
+let isStyling = false
+let wroteAt = 0
+
+const tellEdit = async (names, began) => {
+  const isClose = began - wroteAt < APART_MS
+  wroteAt = Date.now()
+  const said = await callIfOpen('/edited', { copies: names, from: began, to: wroteAt })
+  return Boolean(said && (isClose || said.isCrossed))
+}
+
+const styleAgain = async () => {
+  while (unsure.size) {
+    await callIfOpen('/quiet', {})
+    await inLine(async () => {
+      const places = [...unsure]
+      unsure.clear()
+      const began = Date.now()
+      if (await tellEdit(store.styleAgain(places), began)) for (const place of places) unsure.add(place)
+    })
+  }
+}
+
+const doubt = (places) => {
+  for (const place of places) unsure.add(place)
+  if (isStyling || !unsure.size) return
+  isStyling = true
+  styleAgain().catch((error) => tell(error.message)).finally(() => { isStyling = false })
+}
+
 const weave = async (copy) => {
   if (!copy.changed) return
   const now = store.copies.get(copy.name)
@@ -90,7 +121,8 @@ const weave = async (copy) => {
   if (paths?.length === 0) return
   const began = Date.now()
   const said = await store.sync(copy.name, copy.dir, paths)
-  if (now && said.written + said.moved + said.routes) await callIfOpen('/edited', { copy: copy.name, at: began })
+  const styles = said.written + said.moved + said.routes ? store.takeStyles(copy.name) : []
+  if (said.written + said.moved + said.routes && (await tellEdit(now ? [copy.name] : [], began) || (now && said.written > 1))) doubt(styles)
   const versions = versionsIn(copy.name)
   if (copy.versions !== versions.join()) {
     copy.versions = versions.join()
