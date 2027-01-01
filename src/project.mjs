@@ -35,7 +35,7 @@ export const readPlan = (dir) => {
   const pack = readJson(join(dir, 'package.json'), {})
   const plan = { ...(pack.oneDevServer || {}), ...readJson(join(dir, 'one-dev-server.json'), {}) }
   const usesNext = !!(pack.dependencies?.next || pack.devDependencies?.next)
-  return { ...plan, project: slug(plan.project || pack.name || basename(dir)), usesNext }
+  return { ...plan, shared: plan.shared === true, project: slug(plan.project || pack.name || basename(dir)), usesNext }
 }
 
 export const readCopy = (from, asked = {}) => {
@@ -46,6 +46,8 @@ export const readCopy = (from, asked = {}) => {
   if (!name || !plan.project) throw new Error(`no name for the copy in ${dir}. Give one with --name`)
   return { id: `${name}.${plan.project}`, name, project: plan.project, dir }
 }
+
+export const OWN_WORD = /\{(port|url|host|name|[\w-]+\.(port|url))\}/
 
 const fill = (text, words) => String(text).replace(/\{([\w.-]+)\}/g, (whole, key) => (key in words ? words[key] : whole))
 
@@ -62,7 +64,9 @@ const nextOf = (dir) => {
   }
 }
 
-export const readStart = (copy, { url, port, portOf }) => {
+const MODULES = new URL('./shared/modules.mjs', import.meta.url).href
+
+export const readStart = (copy, { url, port, portOf, base = copy.dir }) => {
   const plan = readPlan(copy.dir)
   const words = { port: String(port), url, host: new URL(url).host, name: copy.name }
   const helpers = Object.entries(plan.services || {}).map(([name, command]) => {
@@ -72,12 +76,19 @@ export const readStart = (copy, { url, port, portOf }) => {
   })
   const node = copy.node && existsSync(copy.node) ? copy.node : process.execPath
   const env = { ...cleanEnv(), NO_COLOR: '1', NEXT_TELEMETRY_DISABLED: '1', PORT: String(port) }
-  env.PATH = [...binsOf(copy.dir), dirname(node), env.PATH].filter(Boolean).join(delimiter)
-  for (const [key, value] of Object.entries(plan.env || {})) env[key] = fill(value, words)
+  env.PATH = [...new Set([...binsOf(copy.dir), ...binsOf(base)]), dirname(node), env.PATH].filter(Boolean).join(delimiter)
+  const own = Object.fromEntries(Object.entries(plan.env || {}).map(([key, value]) => [key, fill(value, words)]))
+  Object.assign(env, own)
+  const lends = base !== copy.dir && !existsSync(join(copy.dir, 'node_modules'))
+  const modules = lends ? { ONE_DEV_SERVER_MODULES: base, NODE_PATH: [join(base, 'node_modules'), env.NODE_PATH].filter(Boolean).join(delimiter), NODE_OPTIONS: `${env.NODE_OPTIONS ?? ''} --import ${MODULES}`.trim() } : {}
   return {
+    node,
     env,
+    own,
+    modules,
+    setup: plan.setup && { run: ['sh', '-c', fill(plan.setup, words)] },
     helpers: helpers.map((one) => ({ ...one, run: ['sh', '-c', fill(one.command, { ...words, port: String(one.port) })] })),
-    run: plan.command ? ['sh', '-c', fill(plan.command, words)] : [node, nextOf(copy.dir), 'dev', '--hostname', 'localhost', '--port', String(port)]
+    run: plan.command ? ['sh', '-c', fill(plan.command, words)] : [node, nextOf(base), 'dev', '--hostname', 'localhost', '--port', String(port)]
   }
 }
 

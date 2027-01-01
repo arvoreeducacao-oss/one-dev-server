@@ -1,0 +1,26 @@
+{
+  "name": "demo",
+  "version": "0.0.0",
+  "private": true,
+  "dependencies": {
+    "@tailwindcss/postcss": "4.3.5",
+    "next": "16.5.3",
+    "next-intl": "4.17.5",
+    "playwright-core": "1.66.1",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tailwindcss": "4.3.5",
+    "typescript": "5.9.3"
+  },
+  "oneDevServer": {
+    "shared": true,
+    "setup": "node scripts/setup.mjs",
+    "services": {
+      "engine": "node scripts/engine.mjs {port} {name}"
+    },
+    "env": {
+      "ENGINE_URL": "{engine.url}",
+      "APP_URL": "{url}"
+    }
+  }
+}

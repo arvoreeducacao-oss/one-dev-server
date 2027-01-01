@@ -9,11 +9,15 @@ const atMost = (ms, work) => {
   return Promise.race([work, new Promise((done) => { timer = setTimeout(done, ms) })]).finally(() => clearTimeout(timer))
 }
 
-const planOf = async (copy, url) => {
-  const port = await freePort()
+export const readPorts = async () => {
   const names = new Map()
-  const spare = await Promise.all(Array.from({ length: 8 }, freePort))
-  const portOf = (name) => names.get(name) || names.set(name, spare.find((one) => one !== port && ![...names.values()].includes(one))).get(name)
+  const spare = [...new Set(await Promise.all(Array.from({ length: 8 }, freePort)))]
+  return (name) => names.get(name) || names.set(name, spare.pop()).get(name)
+}
+
+export const planOf = async (copy, url) => {
+  const portOf = await readPorts()
+  const port = portOf('')
   return { ...readStart(copy, { url, port, portOf }), cwd: copy.dir, port }
 }
 

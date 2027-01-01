@@ -4,6 +4,7 @@ import { join } from 'node:path'
 
 const GB = 1024 ** 3
 const LONGEST_SOCKET = 103
+const LONGEST_DOOR = '0123456789.door'
 const KEPT = ['PATH', 'HOME', 'USER', 'LOGNAME', 'SHELL', 'TMPDIR', 'LANG', 'LC_ALL', 'NODE_EXTRA_CA_CERTS']
 
 export const cleanEnv = () => Object.fromEntries(KEPT.filter((key) => process.env[key]).map((key) => [key, process.env[key]]))
@@ -12,7 +13,7 @@ export const home = () => process.env.ONE_DEV_SERVER_HOME || join(homedir(), '.o
 
 const doorIn = (root) => {
   const door = join(root, 'gate.sock')
-  if (Buffer.byteLength(door) > LONGEST_SOCKET) throw new Error(`${root} is too long for a socket. Choose a shorter folder in ONE_DEV_SERVER_HOME`)
+  if (Buffer.byteLength(join(root, LONGEST_DOOR)) > LONGEST_SOCKET) throw new Error(`${root} is too long for a socket. Choose a shorter folder in ONE_DEV_SERVER_HOME`)
   return door
 }
 
@@ -50,6 +51,7 @@ export const readSettings = (path = places().settings) => {
     port: number(said.port, 4400),
     sleepAfterMinutes: number(said.sleepAfterMinutes, 2),
     sleepWithTabMinutes: number(said.sleepWithTabMinutes, 10),
+    leaveAfterMinutes: number(said.leaveAfterMinutes, 30),
     mostAwake: number(said.mostAwake, Math.min(8, Math.max(2, Math.floor(totalmem() / (4 * GB)))))
   }
 }

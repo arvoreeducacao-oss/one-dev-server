@@ -32,6 +32,18 @@ test('two folders with the same name get two addresses', async (t) => {
   assert.equal(two.url, `http://cart-2.shop.localhost:${gate.port}`)
 })
 
+test('a server is found on any of the two local addresses', async (t) => {
+  const root = tempFolder(t)
+  const gate = await gateFor(t)
+  for (const [name, LISTEN] of [['four', '127.0.0.1'], ['six', '::1']]) {
+    const copy = await up(gate, project(join(root, name), { plan: { env: { LISTEN } } }))
+    const said = await get(gate, `${copy.id}.localhost`)
+    assert.equal(said.status, 200)
+    const live = await tab(gate, `${copy.id}.localhost`)
+    await until(() => live.connected, 'the live connection')
+  }
+})
+
 test('an address starts nothing until somebody opens it', async (t) => {
   const dir = project(join(tempFolder(t), 'cart'))
   const gate = await gateFor(t)
@@ -228,6 +240,17 @@ test('a copy that falls opens again on the next visit', async (t) => {
   assert.equal((await stateOf(gate, copy.id)).trouble, '')
 })
 
+test('a visit that was cut before any answer is asked again, a few times only', async (t) => {
+  const gate = await gateFor(t)
+  const dir = project(join(tempFolder(t), 'cart'))
+  await up(gate, dir)
+  assert.equal((await get(gate, 'cart.shop.localhost', '/cut')).status, 200)
+  assert.equal((await get(gate, 'cart.shop.localhost', '/always-cut')).status, 502)
+  assert.equal(readFileSync(join(dir, 'events.log'), 'utf8').match(/"cut"/g).length, 4)
+  assert.equal((await get(gate, 'cart.shop.localhost', '/always-cut', { method: 'POST', body: 'once' })).status, 502)
+  assert.equal(readFileSync(join(dir, 'events.log'), 'utf8').match(/"cut"/g).length, 5)
+})
+
 test('a command installed above the folder is found', async (t) => {
   const root = tempFolder(t)
   const dir = project(join(root, 'apps/cart'), { plan: { command: 'exec serve-it' } })
@@ -240,7 +263,7 @@ test('a command installed above the folder is found', async (t) => {
 
 test('helpers open before the server and leave with it', async (t) => {
   const gate = await gateFor(t)
-  const copy = await up(gate, project(join(tempFolder(t), 'cart'), { plan: { services: { api: 'exec node server.mjs' }, env: { API_URL: '{api.url}' } } }))
+  const copy = await up(gate, project(join(tempFolder(t), 'cart'), { plan: { services: { api: 'exec node server.mjs' }, env: { API_URL: '{api.url}', LISTEN: '127.0.0.1' } } }))
   const { env } = (await get(gate, 'cart.shop.localhost')).json()
   const helper = await (await fetch(env.API_URL)).json()
   assert.notEqual(helper.env.PORT, env.PORT)

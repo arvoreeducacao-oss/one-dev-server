@@ -18,10 +18,16 @@ If the command does not exist, ask how the team installs it. Do not run `npx one
 
 Useful:
 
-- `one-dev-server ls` shows every copy. Do not close a copy that is not yours.
-- `one-dev-server sleep` closes the server of this folder now. Use it after you change `.env`, `next.config` or the dependencies, then open the address again.
+- `one-dev-server ls` shows every copy and the server that it uses. Do not close a copy that is not yours.
+- `one-dev-server sleep` closes the server of this folder now. Use it after you change `.env`, `next.config` or the dependencies, then open the address again. In a shared server it takes out only this copy.
 - With `curl`, use a long limit: `curl --max-time 180 <address>`.
 
-The dependencies must be installed in the copy before you open the address.
+If the project has `"shared": true` in `oneDevServer`, one Next.js process serves all the copies:
+
+- Do not install the dependencies in your copy if they are the same as in the main folder. The server uses the ones that are there. Install them only if you changed `package.json` or the lockfile.
+- An error, a reload or an edit of another copy does not reach your page. Look for the cause of an error in your own files first.
+- The logs of the server show the lines of all the copies. The paths have the form `.one-dev-server/<key>/v/<version>/src/...`: the file to edit is `src/...` in your copy, never the one inside `.one-dev-server`.
+
+Without `shared`, install the dependencies in the copy before you open the address.
 
 If `one-dev-server up` says the folder is not a Next.js project, the project must say how it starts. Read its `package.json` first: a server that runs jobs, reads queues or talks to a production system must not go behind an address without the owner's word.

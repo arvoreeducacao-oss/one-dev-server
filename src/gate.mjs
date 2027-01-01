@@ -1,11 +1,12 @@
 import { existsSync, readFileSync, rmSync } from 'node:fs'
 import { createServer } from 'node:http'
 import { createFront } from './front.mjs'
-import { createKeeper } from './keeper.mjs'
+import { createKeeper, planOf } from './keeper.mjs'
 import { endOrphans, writeRunning } from './orphans.mjs'
 import { makePlaces, places, readJson, readSettings, writeJson } from './places.mjs'
 import { readCopy } from './project.mjs'
 import { memoryOf } from './runner.mjs'
+import { createUnits } from './shared/units.mjs'
 
 export const VERSION = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version
 
@@ -26,15 +27,13 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
   const save = () => writeJson(at.copies, [...copies.values()])
   const urlOf = (copy) => `http://${copy.id}.localhost:${settings.port}`
 
-  const keeper = createKeeper({
-    settings,
-    logs: at.logs,
-    urlOf,
-    tell: (line) => {
-      tell(`${new Date().toISOString()} ${line}`)
-      writeRunning(at.running, [...keeper.seats.values()].flatMap((seat) => seat.server?.pids || []))
-    }
-  })
+  const note = (line) => {
+    tell(`${new Date().toISOString()} ${line}`)
+    writeRunning(at.running, [...keeper.seats.values()].flatMap((seat) => seat.server?.pids || []))
+  }
+  const units = createUnits({ root: at.root, copies, leaveAfterMinutes: settings.leaveAfterMinutes, urlOf, logOf: (unit) => keeper.logOf(unit), tell: note })
+  const keeper = createKeeper({ settings, logs: at.logs, urlOf, plan: (copy, url) => (copy.shared ? units.planOf(copy) : planOf(copy, url)), tell: note })
+  const seatOf = (copy) => keeper.seatOf(units.unitOf(copy))
 
   const copyOf = (host) => {
     const [, labels] = /^(.+)\.localhost(?::\d+)?$/i.exec(host || '') || []
@@ -66,24 +65,45 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
   }
 
   const forget = async (copy) => {
-    await keeper.forget(copy.id)
     copies.delete(copy.id)
     save()
+    await keeper.forget(copy.id)
+    for (const [id, seat] of keeper.seats) {
+      if (!seat.copy.shared) continue
+      await units.leave(seat, copy.name)
+      if (!units.dependsOn(seat.copy, copy.dir) && seat.server?.copies?.size !== 0) continue
+      units.forget(id)
+      await keeper.forget(id)
+    }
+  }
+
+  const sleep = async (copy) => {
+    const seat = seatOf(copy)
+    if (seat.copy.shared && seat.server?.copies?.size > 1) return units.leave(seat, copy.name)
+    await keeper.close(seat, 'asked by a person')
   }
 
   const list = async () => {
-    const all = [...copies.values()].map((copy) => ({ copy, seat: keeper.seatOf(copy) }))
+    const all = [...copies.values()].map((copy) => ({ copy, seat: seatOf(copy) }))
     const sizes = await memoryOf(all.map(({ seat }) => seat.server?.pids || []))
-    return all.map(({ copy, seat }, one) => ({ id: copy.id, url: urlOf(copy), dir: copy.dir, state: seat.state, tabs: seat.tabs.size, memory: sizes[one], usedAt: seat.usedAt, trouble: seat.trouble, log: keeper.logOf(copy) }))
+    return all.map(({ copy, seat }, one) => {
+      const unit = seat.copy
+      const isIn = !unit.shared || seat.server?.copies?.has(copy.name)
+      return {
+        id: copy.id, url: urlOf(copy), dir: copy.dir, state: isIn || seat.state !== 'awake' ? seat.state : 'asleep',
+        tabs: [...seat.tabs].filter((tab) => !unit.shared || tab.copy === copy.name).length, memory: sizes[one], usedAt: seat.usedAt, trouble: seat.trouble, log: keeper.logOf(unit),
+        server: unit.id, shared: !!unit.shared, copies: unit.shared ? seat.server?.copies?.size ?? 0 : 1, note: units.noteOf(copy)
+      }
+    })
   }
 
   const doors = {
     about: () => ({ version: VERSION, pid: process.pid, port: settings.port }),
     up: (said) => { const copy = add(said); save(); return { id: copy.id, url: urlOf(copy), dir: copy.dir } },
     list,
-    sleep: async (said) => { const copy = find(said); await keeper.close(keeper.seatOf(copy), 'asked by a person'); return { id: copy.id } },
+    sleep: async (said) => { const copy = find(said); await sleep(copy); return { id: copy.id } },
     remove: async (said) => { const copy = find(said); await forget(copy); return { id: copy.id } },
-    log: (said) => { const copy = find(said); return { id: copy.id, path: keeper.logOf(copy) } },
+    log: (said) => { const copy = find(said); return { id: copy.id, path: keeper.logOf(seatOf(copy).copy) } },
     stop: ({ pid = process.pid }) => { if (pid === process.pid) setImmediate(close); return {} }
   }
 
@@ -98,7 +118,7 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
     }
   })
 
-  const fronts = ['127.0.0.1', '::1'].map((host) => ({ host, server: createFront({ copyOf, copies: () => [...copies.values()], keeper, urlOf }) }))
+  const fronts = ['127.0.0.1', '::1'].map((host) => ({ host, server: createFront({ copyOf, copies: () => [...copies.values()], keeper, seatOf, units, urlOf }) }))
   await listen(fronts[0].server, settings.port, fronts[0].host)
   if (!settings.port) settings.port = fronts[0].server.address().port
   await listen(fronts[1].server, settings.port, fronts[1].host).catch((error) => {
@@ -112,6 +132,7 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
 
   const sweeping = setInterval(() => {
     for (const copy of copies.values()) if (!existsSync(copy.dir)) void forget(copy)
+    void units.sweep(keeper.seats.values())
     void keeper.sweep()
   }, sweepEvery)
 
@@ -130,5 +151,5 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
     return closing
   }
 
-  return { close, closed: closed.promise, port: settings.port, keeper, copies }
+  return { close, closed: closed.promise, port: settings.port, keeper, copies, seatOf }
 }

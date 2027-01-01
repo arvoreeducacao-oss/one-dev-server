@@ -40,8 +40,11 @@ import { createServer } from 'node:http'
 const say = (what) => appendFileSync('events.log', JSON.stringify({ what, at: Date.now(), pid: process.pid }) + '\\n')
 say('start')
 if (process.env.FALL) { console.error('boom <b>' + process.env.FALL + '</b>'); process.exit(3) }
+let cuts = 0
 const server = createServer(async (request, response) => {
   if (request.url === '/slow') await new Promise((done) => setTimeout(done, 700))
+  if (request.url === '/cut' && (cuts += 1) < 3) return request.socket.destroy()
+  if (request.url === '/always-cut') { say('cut'); return request.socket.destroy() }
   if (request.url === '/fall') { console.error('fell on request'); process.exit(4) }
   if (request.url.startsWith('/to?')) { response.writeHead(307, { location: decodeURIComponent(request.url.slice(4)).replace('PORT', process.env.PORT) }); return response.end() }
   if (request.url === '/events') { response.writeHead(200, { 'content-type': 'text/event-stream' }); return response.write('data: hi\\n\\n') }
@@ -57,7 +60,7 @@ server.on('upgrade', (request, socket) => {
   socket.on('data', (piece) => socket.write(piece))
   socket.on('error', () => {})
 })
-server.listen(Number(process.env.PORT), 'localhost')
+server.listen(Number(process.env.PORT), process.env.LISTEN || 'localhost')
 `
 
 export const project = (dir, { name = 'shop', plan = {} } = {}) => {
