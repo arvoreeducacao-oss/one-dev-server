@@ -16,10 +16,11 @@
     "shared": true,
     "setup": "node scripts/setup.mjs",
     "services": {
-      "engine": "node scripts/engine.mjs {port}"
+      "engine": "node scripts/engine.mjs {port} {name}"
     },
     "env": {
-      "ENGINE_URL": "{engine.url}"
+      "ENGINE_URL": "{engine.url}",
+      "APP_URL": "{url}"
     }
   }
 }

@@ -31,9 +31,8 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
     tell(`${new Date().toISOString()} ${line}`)
     writeRunning(at.running, [...keeper.seats.values()].flatMap((seat) => seat.server?.pids || []))
   }
-  const units = createUnits({ root: at.root, copies, leaveAfterMinutes: settings.leaveAfterMinutes, tell: note })
-  const addressOf = (unit) => urlOf(unit.shared ? [...copies.values()].find((one) => one.dir === unit.dir) ?? { id: `${unit.shared.first.name}.${unit.project}` } : unit)
-  const keeper = createKeeper({ settings, logs: at.logs, urlOf: addressOf, plan: (copy, url) => planOf(copy, url, units.startOf), tell: note })
+  const units = createUnits({ root: at.root, copies, leaveAfterMinutes: settings.leaveAfterMinutes, urlOf, logOf: (unit) => keeper.logOf(unit), tell: note })
+  const keeper = createKeeper({ settings, logs: at.logs, urlOf, plan: (copy, url) => (copy.shared ? units.planOf(copy) : planOf(copy, url)), tell: note })
   const seatOf = (copy) => keeper.seatOf(units.unitOf(copy))
 
   const copyOf = (host) => {

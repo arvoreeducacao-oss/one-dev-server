@@ -23,7 +23,7 @@ export default withNextIntl(config)
 `,
   'postcss.config.mjs': "export default { plugins: ['@tailwindcss/postcss'] }\n",
   'scripts/setup.mjs': "import { writeFileSync } from 'node:fs'\nwriteFileSync('public/made.txt', 'made by the setup')\n",
-  'scripts/engine.mjs': "import { createServer } from 'node:http'\ncreateServer((request, response) => response.end('the engine answers')).listen(Number(process.argv[2]), 'localhost')\n",
+  'scripts/engine.mjs': "import { createServer } from 'node:http'\nimport { version } from 'react'\ncreateServer((request, response) => response.end(`the engine of ${process.argv[3]} ${version.split('.')[0]}`)).listen(Number(process.argv[2]), 'localhost')\n",
   'public/dot.png': PNG,
   'public/word.txt': 'the common word\n',
   'messages/en.json': '{ "home": { "greeting": "hello" } }\n',
@@ -78,7 +78,7 @@ async function save() {
 export default async function Page() {
   const words = await getTranslations('home')
   const engine = await (await fetch(process.env.ENGINE_URL!, { cache: 'no-store' })).text()
-  return <main><h1 id="name" className="text-brand framed"><Name /></h1><p id="greeting">{words('greeting')}</p><p id="engine">{engine}</p><p id="started">{String((globalThis as any).started)}</p><Counter save={save} /></main>
+  return <main><h1 id="name" className="text-brand framed"><Name /></h1><p id="greeting">{words('greeting')}</p><p id="engine">{engine}</p><p id="address">{process.env.APP_URL}</p><p id="started">{String((globalThis as any).started)}</p><Counter save={save} /></main>
 }
 `,
   'src/app/other/page.tsx': `import Link from 'next/link'

@@ -70,6 +70,29 @@ const untilItEnds = async (one, signal) => {
   if (why !== 'left with code 0') throw new Error(`the setup ${why}`)
 }
 
+const startHelpers = async ({ helpers, env, cwd, log, groups, signal }) => {
+  for (const helper of helpers) {
+    const one = spawnGroup({ run: helper.run, cwd, env: { ...env, PORT: String(helper.port) }, log })
+    groups.push(one)
+    await untilItAnswers(one, helper.port, helper.name, signal)
+  }
+}
+
+export const startServices = async ({ helpers, env, cwd, logPath }) => {
+  const log = openLog(logPath)
+  const groups = []
+  const stop = () => Promise.all(groups.map(stopGroup))
+  try {
+    await startHelpers({ helpers, env, cwd, log, groups })
+    return { stop, left: Promise.race(groups.map((one) => one.left)), pids: groups.map((one) => one.child.pid) }
+  } catch (error) {
+    await stop()
+    throw error
+  } finally {
+    closeSync(log)
+  }
+}
+
 export const startServer = async ({ run, setup, helpers, env, cwd, port, logPath, signal }) => {
   const log = openLog(logPath)
   writeSync(log, `\n[one-dev-server] ${new Date().toISOString()} starting on port ${port}\n`)
@@ -77,16 +100,12 @@ export const startServer = async ({ run, setup, helpers, env, cwd, port, logPath
   const stop = () => Promise.all(groups.map(stopGroup))
   try {
     if (setup) {
-      const first = spawnGroup({ run: setup, cwd, env, log })
+      const first = spawnGroup({ run: setup.run, cwd, env: setup.env ?? env, log })
       groups.push(first)
       await untilItEnds(first, signal)
       groups.pop()
     }
-    for (const helper of helpers) {
-      const one = spawnGroup({ run: helper.run, cwd, env: { ...env, PORT: String(helper.port) }, log })
-      groups.push(one)
-      await untilItAnswers(one, helper.port, helper.name, signal)
-    }
+    await startHelpers({ helpers, env, cwd, log, groups, signal })
     const main = spawnGroup({ run, cwd, env, log })
     groups.push(main)
     await untilItAnswers(main, port, 'the server', signal)

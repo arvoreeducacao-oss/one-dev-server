@@ -1,5 +1,6 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { readdirSync, rmSync } from 'node:fs'
-import { createServer } from 'node:http'
+import { createServer, Server } from 'node:http'
 import { registerHooks } from 'node:module'
 import { join } from 'node:path'
 import { EDITED, editNext } from './next-edits.mjs'
@@ -19,6 +20,18 @@ const filesIn = (dir, all = new Set()) => {
     else all.add(join(dir, one.name))
   }
   return all
+}
+
+const envs = new Map()
+const asking = new AsyncLocalStorage()
+process.env = new Proxy(process.env, {
+  get: (all, name) => asking.getStore()?.[name] ?? all[name],
+  set: (all, name, value) => { all[name] = value; return true }
+})
+const { emit } = Server.prototype
+Server.prototype.emit = function (name, ...rest) {
+  const env = ['request', 'upgrade'].includes(name) && envs.get(rest[0].headers['x-one-dev-copy'])
+  return env ? asking.run(env, () => emit.call(this, name, ...rest)) : emit.call(this, name, ...rest)
 }
 
 const state = globalThis[Symbol.for('one-dev-server')] = {
@@ -48,7 +61,10 @@ const hasRoutesOf = (copy) => {
 }
 
 const doors = {
-  facts: () => ({ basePath: state.basePath }),
+  facts: ({ copy, env }) => {
+    envs.set(copy, env)
+    return { basePath: state.basePath }
+  },
   moving: ({ copy, files }) => {
     const recent = (moved.get(copy) ?? []).filter(([, at]) => at > Date.now() - MOVED_FOR_MS)
     moved.set(copy, [...recent, ...files.map((file) => [file, Date.now()])])

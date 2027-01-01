@@ -15,7 +15,7 @@ const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 const began = Date.now()
 const now = () => ((Date.now() - began) / 1000).toFixed(1)
 const say = (text) => console.log(`${now().padStart(6)} s  ${text}`)
-const until = async (check, what, most = 30_000) => {
+const until = async (check, what, most = 15_000) => {
   const from = Date.now()
   let last
   for (const end = from + most; Date.now() < end; await wait(50)) {
@@ -89,13 +89,16 @@ try {
     pages.main = await open('main')
     await shows(pages.main, 'name', 'common name')
     assert.equal(await textOf(pages.main, 'greeting'), 'hello')
-    assert.equal(await textOf(pages.main, 'engine'), 'the engine answers')
+    assert.equal(await textOf(pages.main, 'engine'), 'the engine of main 19')
+    assert.equal(await textOf(pages.main, 'address'), 'http://main.demo.localhost:4400')
     return `the instrumentation ran ${await textOf(pages.main, 'started')} times`
   })
   await step('a copy without node_modules opens beside it, in the same server', async () => {
     assert.ok(!existsSync(join(dirOf('two'), 'node_modules')))
     pages.two = await open('two')
     await shows(pages.two, 'name', 'common name')
+    assert.equal(await textOf(pages.two, 'engine'), 'the engine of two 19')
+    assert.equal(await textOf(pages.two, 'address'), 'http://two.demo.localhost:4400')
     const [one, two] = [rowOf('main'), rowOf('two')]
     assert.deepEqual([one.shared, two.shared, one.server === two.server, two.copies], [true, true, true, 2])
   })

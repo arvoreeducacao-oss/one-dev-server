@@ -145,7 +145,7 @@ const tabs = ({ name, count }) => {
 }
 
 const doors = {
-  enter: async (said) => { await enter(said); tabs(said); return callWhenOpen('/facts', {}) },
+  enter: async (said) => { await enter(said); tabs(said); return callWhenOpen('/facts', { copy: said.name, env: said.env }) },
   leave: async ({ name }) => { await inLine(() => leave(name)) },
   tabs
 }

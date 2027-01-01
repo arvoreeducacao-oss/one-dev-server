@@ -4,7 +4,7 @@ import { existsSync, readFileSync, readdirSync, realpathSync, statSync } from 'n
 import { registerHooks } from 'node:module'
 import { dirname, join, relative } from 'node:path'
 import { readJson } from '../places.mjs'
-import { readPlan } from '../project.mjs'
+import { OWN_WORD, readPlan } from '../project.mjs'
 import { importsOf, targetsOf } from './imports.mjs'
 import { LOCKS, readLayout } from './layout.mjs'
 import { EDITED, editNext } from './next-edits.mjs'
@@ -72,6 +72,7 @@ const closure = (dir, roots, aliases, take) => {
       for (const target of targetsOf(one, names)) if (!seen.has(target)) { seen.add(target); line.push(target) }
     }
   }
+  return line.map((path) => String(take(join(dir, path)))).join('\n')
 }
 
 const study = (copy) => {
@@ -96,7 +97,13 @@ const study = (copy) => {
   const lock = lockOf(dir, top)
   if (lock) take(lock)
   const { aliases } = readTsconfig(dir)
-  closure(dir, [layout.config, layout.start, layout.mdx].filter(Boolean), aliases, take)
+  const config = closure(dir, [layout.config].filter(Boolean), aliases, take)
+  closure(dir, [layout.start, layout.mdx].filter(Boolean), aliases, take)
+  for (const [name, value] of Object.entries(plan.env ?? {})) {
+    if (!OWN_WORD.test(value)) continue
+    if (name.startsWith('NEXT_PUBLIC_')) return done({ why: `${name} changes per copy, and Next.js writes it into the code` })
+    if (new RegExp(`\\b${name}\\b`).test(config)) return done({ why: `the config of Next.js reads ${name}, which changes per copy` })
+  }
   const env = [...new Set([...files, ...(existsSync(main) ? readdirSync(main) : [])])].filter((one) => ENV.test(one)).sort()
   const matcher = layout.door ? String(take(join(dir, layout.door))).match(/export const config\b[\s\S]*$/)?.[0] ?? '' : ''
   const sum = createHash('sha1')

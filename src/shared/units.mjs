@@ -3,6 +3,9 @@ import { rm } from 'node:fs/promises'
 import { request as ask } from 'node:http'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { readPorts } from '../keeper.mjs'
+import { readStart } from '../project.mjs'
+import { startServices } from '../runner.mjs'
 import { createPlanner, FOLDER } from './plan.mjs'
 
 const HOST = fileURLToPath(new URL('./host.mjs', import.meta.url))
@@ -35,7 +38,7 @@ const tidy = async (base, inUse) => {
   for (const [place, { path, at }] of old.entries()) if (place >= KEEP_FOLDERS || Date.now() - at > KEEP_FOLDERS_MS) await rm(path, { recursive: true, force: true }).catch(() => {})
 }
 
-export const createUnits = ({ root, copies, leaveAfterMinutes, tell }) => {
+export const createUnits = ({ root, copies, leaveAfterMinutes, urlOf, logOf, tell }) => {
   const planner = createPlanner()
   const units = new Map()
   const broken = new Map()
@@ -59,14 +62,31 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, tell }) => {
         return alone(copy, place.why)
       }
       const shared = { ...place, key: plan.key, out: join(place.base, FOLDER, plan.key), door: join(root, `${plan.key}.door`), link: join(root, `${plan.key}.link`), first: { name: copy.name, dir: copy.dir } }
-      units.set(id, { id, name: plan.key, project: copy.project, dir: place.source, node: copy.node, shared })
+      units.set(id, { id, name: plan.key, project: copy.project, dir: place.source, node: copy.node, ports: new Map(), shared })
       void tidy(place.base, new Set([...units.values()].filter((one) => one.shared.base === place.base).map((one) => one.shared.key)))
     }
     notes.delete(copy.id)
     return units.get(id)
   }
 
-  const startOf = (unit, { port }) => ({ run: [HOST], spec: JSON.stringify({ ...unit.shared, port }) })
+  const ownOf = async (unit, { name, dir }, port) => {
+    unit.ports.set(name, unit.ports.get(name) ?? await readPorts())
+    return readStart({ dir, name, node: unit.node }, { url: urlOf({ id: `${name}.${unit.project}` }), port, portOf: unit.ports.get(name), base: unit.shared.base })
+  }
+
+  const planOf = async (unit) => {
+    const port = (await readPorts())('')
+    const { first, source } = unit.shared
+    const { node, env } = await ownOf(unit, first, port)
+    const { setup, modules } = await ownOf(unit, { ...first, dir: source }, port)
+    return { run: [node, HOST], setup: setup && { ...setup, env: { ...env, ...modules } }, helpers: [], env: { ...env, ONE_DEV_SERVER_SHARED: JSON.stringify({ ...unit.shared, port }) }, cwd: source, port }
+  }
+
+  const startOwn = async (seat, copy) => {
+    const { own, env, modules, helpers } = await ownOf(seat.copy, copy, seat.server.port)
+    const services = helpers.length ? await startServices({ helpers, env: { ...env, ...modules }, cwd: copy.dir, logPath: logOf(seat.copy) }) : { stop: () => {}, pids: [] }
+    return { own, services }
+  }
 
   const giveUp = (unit, why, copy) => {
     broken.set(copy ? `${unit.id}/${copy.name}` : unit.id, { why, until: Date.now() + BROKEN_FOR_MS })
@@ -76,10 +96,27 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, tell }) => {
 
   const tabsOf = (seat, copy) => [...seat.tabs].filter((tab) => tab.copy === copy.name).length
 
+  const endOwn = (start) => start.then(({ services }) => services.stop(), () => {})
+
   const enter = async (seat, copy) => {
     const { server } = seat
-    server.copies ??= new Map()
-    const facts = await post(seat.copy.shared.door, '/enter', { name: copy.name, dir: copy.dir, count: tabsOf(seat, copy) })
+    if (!server.copies) {
+      const { stop } = server
+      Object.assign(server, { copies: new Map(), starts: new Map(), stop: () => Promise.all([stop(), ...[...server.starts.values()].map(endOwn)]) })
+    }
+    const { starts } = server
+    if (!starts.has(copy.name)) {
+      const start = startOwn(seat, copy)
+      starts.set(copy.name, start)
+      const drop = () => { if (starts.get(copy.name) === start) starts.delete(copy.name) }
+      start.then(({ services }) => {
+        server.pids.push(...services.pids)
+        if (services.pids.length) tell(`${copy.id} has its own services`)
+        services.left?.then(() => { drop(); return services.stop() })
+      }, drop)
+    }
+    const { own } = await starts.get(copy.name).catch((error) => { throw Object.assign(error, { refused: true }) })
+    const facts = await post(seat.copy.shared.door, '/enter', { name: copy.name, dir: copy.dir, env: own, count: tabsOf(seat, copy) })
     server.copies.set(copy.name, { id: copy.id, usedAt: Date.now() })
     return facts
   }
@@ -92,7 +129,11 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, tell }) => {
   }
 
   const leave = async (seat, name) => {
-    if (!seat.server?.copies?.delete(name)) return
+    const { server } = seat
+    if (!server?.copies?.delete(name)) return
+    const start = server.starts.get(name)
+    server.starts.delete(name)
+    if (start) await endOwn(start)
     await post(seat.copy.shared.door, '/leave', { name }).catch(() => {})
   }
 
@@ -104,5 +145,5 @@ export const createUnits = ({ root, copies, leaveAfterMinutes, tell }) => {
 
   const forget = (id) => { units.delete(id) }
 
-  return { unitOf, startOf, giveUp, enter, tellTabs, leave, sweep, dependsOn, forget, units, noteOf: (copy) => notes.get(copy.id) ?? '' }
+  return { unitOf, planOf, giveUp, enter, tellTabs, leave, sweep, dependsOn, forget, units, noteOf: (copy) => notes.get(copy.id) ?? '' }
 }
