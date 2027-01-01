@@ -1,8 +1,7 @@
 import { createHash } from 'node:crypto'
 import { createServer, request as ask } from 'node:http'
-import { readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
-import { HEADER, ownPublic } from './shared/app.mjs'
+import { HEADER } from './shared/app.mjs'
+import { ownWay } from './shared/public.mjs'
 
 const ACTIVE_FRAME = 200
 const LIVE_PATH = /^[^?]*\/(?:_next|@vite|__[\w-]+)(?:\/|$|\?)|[?&]token=/
@@ -33,29 +32,19 @@ const headersFor = (request, { keepConnection, copy } = {}) => {
 
 const atAddress = (value, port, url) => value.replace(new RegExp(`^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\]):${port}(?=[/?#]|$)`, 'i'), url)
 
-const isFile = (path) => !!statSync(path, { throwIfNoEntry: false })?.isFile()
-const isEqual = (one, other) => { try { return readFileSync(one).equals(readFileSync(other)) } catch { return false } }
 const ASSET = /\/_next\/(?!image(?:$|\?|\/))/
-
-const ownFile = (copy, path) => {
-  let name
-  try { name = decodeURIComponent(path) } catch { return false }
-  return name.length > 1 && !name.split('/').includes('..') && isFile(join(copy.dir, 'public', name))
-}
 
 const pathFor = (copy, unit, url, { basePath = '' } = {}) => {
   const [path, query] = url.split(/\?(.*)/s)
   if (!path.startsWith(`${basePath}/`) || ASSET.test(url)) return url
+  const own = (inside) => basePath + ownWay({ out: unit.shared.out, name: copy.name, dir: copy.dir, path: inside })
   const inside = path.slice(basePath.length)
-  if (/^\/_next\/image\/?$/.test(inside)) {
-    const asked = new URLSearchParams(query)
-    const image = asked.get('url') ?? ''
-    const own = image.startsWith(`${basePath}/`) ? image.slice(basePath.length) : ''
-    if (!own || !ownFile(copy, own) || isEqual(join(copy.dir, 'public', own), join(unit.dir, 'public', own))) return url
-    asked.set('url', `${basePath}/${ownPublic(copy.name)}${own}`)
-    return `${path}?${asked}`
-  }
-  return ownFile(copy, inside) ? `${basePath}/${ownPublic(copy.name)}${inside}${query === undefined ? '' : `?${query}`}` : url
+  if (!/^\/_next\/image\/?$/.test(inside)) return own(inside) + (query === undefined ? '' : `?${query}`)
+  const asked = new URLSearchParams(query)
+  const image = asked.get('url') ?? ''
+  if (!image.startsWith(`${basePath}/`)) return url
+  asked.set('url', own(image.slice(basePath.length)))
+  return `${path}?${asked}`
 }
 
 const pairs = (raw) => Array.from({ length: raw.length / 2 }, (_, at) => [raw[at * 2], raw[at * 2 + 1]])

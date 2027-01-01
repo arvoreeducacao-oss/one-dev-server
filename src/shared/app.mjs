@@ -1,7 +1,8 @@
-import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, lstatSync, mkdirSync, readFileSync, readdirSync, readlinkSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs'
 import { dirname, extname, join, relative } from 'node:path'
 import { importsOf, targetsOf } from './imports.mjs'
 import { LOCKS, catchesAll } from './layout.mjs'
+import { copyFile, dropOwn } from './public.mjs'
 
 const OURS = new Set(['app', 'src', 'pages', 'public', 'v', 'soon', 'frozen', 'node_modules', 'package.json', 'tsconfig.json', 'jsconfig.json', 'next-env.d.ts', ...LOCKS])
 const COPIED = /^(package\.json|postcss\.config\..+)$/
@@ -9,7 +10,6 @@ const withoutEnd = (path) => path.slice(0, path.length - extname(path).length)
 const wayTo = (from, to) => { const way = relative(dirname(from), to); return way.startsWith('.') ? way : `./${way}` }
 
 export const HEADER = 'x-one-dev-copy'
-export const ownPublic = (name) => `~${name}`
 
 const wrapper = ({ first, root, options: { experimental, ...top } }) => `import first from '${first}'
 
@@ -60,8 +60,21 @@ export const createApp = ({ out, source, main, root, layout, aliases, settings, 
     }
   }
 
-  const link = (at, to) => {
+  const isInside = (path) => path.startsWith(`${root}/`)
+
+  const copyWhole = (at, from, names) => {
+    if (statSync(from).isFile()) return copyFile(from, join(out, at))
+    const inside = relative(source, from)
+    for (const path of names) if (path.startsWith(`${inside}/`)) copyFile(join(source, path), join(out, at, relative(inside, path)))
+  }
+
+  const link = (at, to, names = []) => {
     const path = join(out, at)
+    if (!existsSync(to)) return
+    if (!isInside(realpathSync(to))) {
+      rmSync(path, { recursive: true, force: true })
+      return copyWhole(at, to, names)
+    }
     try {
       if (readlinkSync(path) === to) return
     } catch {}
@@ -70,14 +83,14 @@ export const createApp = ({ out, source, main, root, layout, aliases, settings, 
     symlinkSync(to, path)
   }
 
-  const linkTheRest = () => {
+  const linkTheRest = (names) => {
     const taken = new Set([...OURS, ...[layout.config, layout.door, layout.client, layout.start, layout.mdx, layout.intl].filter(Boolean).flatMap((path) => [path.split('/')[0], path.split('/').at(-1)])])
     for (const one of readdirSync(source)) {
       if (taken.has(one) || COPIED.test(one) || (one.startsWith('.') && !one.startsWith('.env'))) continue
-      link(one, join(source, one))
+      link(one, join(source, one), names)
     }
     if (existsSync(main)) for (const one of readdirSync(main)) if (one.startsWith('.env') && !existsSync(join(source, one))) link(one, join(main, one))
-    if (existsSync(join(source, 'public'))) for (const one of readdirSync(join(source, 'public'))) link(join('public', one), join(source, 'public', one))
+    if (existsSync(join(source, 'public'))) for (const one of readdirSync(join(source, 'public'))) link(join('public', one), join(source, 'public', one), names)
   }
 
   const labels = (path) => {
@@ -145,19 +158,13 @@ export const onRouterTransitionStart = (...all) => own.onRouterTransitionStart?.
     if (!existsSync(join(out, at))) writeFileSync(join(out, at), MISSING)
   }
 
-  const open = (name) => {
-    const own = join(store.copies.get(name).dir, 'public')
-    if (existsSync(own)) link(join('public', ownPublic(name)), own)
-    putMissing(name)
-  }
-
   const close = (name) => {
-    rmSync(join(out, 'public', ownPublic(name)), { force: true })
+    dropOwn(out, name)
     putDoors()
   }
 
   const begin = (first) => {
-    linkTheRest()
+    linkTheRest(store.copies.get(first).names)
     for (const one of readdirSync(source)) if (COPIED.test(one)) cpSync(join(source, one), join(out, one))
     store.put(layout.settingsName ?? 'tsconfig.json', `${JSON.stringify(settings ?? { compilerOptions: {} }, null, 2)}\n`)
     store.put('.gitignore', '!*\n/.next/\nnode_modules\n')
@@ -174,5 +181,5 @@ export const onRouterTransitionStart = (...all) => own.onRouterTransitionStart?.
     putDoors()
   }
 
-  return { begin, open, close, refresh: (name) => { putDoors(); putMissing(name) } }
+  return { begin, close, refresh: (name) => { putDoors(); putMissing(name) } }
 }

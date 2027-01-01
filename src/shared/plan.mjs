@@ -143,7 +143,8 @@ export const createPlanner = () => {
     const base = modules.startsWith(`${real}/`) ? real : dirname(modules)
     const root = base === holder || base.startsWith(`${holder}/`) ? holder : base
     const why = checkNext(next)
-    const source = plan.main !== copy.dir && existsSync(join(plan.main, 'package.json')) && planOf({ dir: plan.main }).key === plan.key ? plan.main : copy.dir
+    const isInside = (dir) => dir === root || dir.startsWith(`${root}/`)
+    const source = [withModules, plan.main].find((dir) => dir !== copy.dir && isInside(realpathSync(dir)) && existsSync(join(dir, 'package.json')) && planOf({ dir }).key === plan.key) ?? copy.dir
     return why ? { why } : { base, source, main: plan.main, root, next, version: readJson(join(next, 'package.json'), {}).version, options: optionsFor(next) }
   }
 

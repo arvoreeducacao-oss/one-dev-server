@@ -87,7 +87,6 @@ const weave = async (copy) => {
   if (paths?.length === 0) return
   const began = performance.now()
   const said = await store.sync(copy.name, copy.dir, paths)
-  if (!now) app.open(copy.name)
   app.refresh(copy.name)
   if (!now || said.routes) await callIfOpen('/routes', { copy: copy.name })
   keep()

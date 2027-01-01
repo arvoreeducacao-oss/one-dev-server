@@ -260,7 +260,8 @@ try {
 } finally {
   if (wrong.length || process.exitCode) {
     try { console.log(readFileSync(join(root, 'home/gate.log'), 'utf8').slice(-4000)) } catch {}
-    for (const file of execFileSync('sh', ['-c', `ls ${join(root, 'home/logs')}`], { encoding: 'utf8' }).trim().split('\n')) console.log(`--- ${file}\n${readFileSync(join(root, 'home/logs', file), 'utf8').slice(-9000)}`)
+    for (const file of execFileSync('sh', ['-c', `ls ${join(root, 'home/logs')}`], { encoding: 'utf8' }).trim().split('\n')) console.log(`--- ${file}\n${readFileSync(join(root, 'home/logs', file), 'utf8').split('\n').filter((line) => !/^ GET .* 200 /.test(line)).map((line) => line.slice(0, 400)).join('\n').slice(0, 30_000)}`)
+    for (const file of readdirSync(tmpdir()).filter((one) => one.startsWith('next-panic'))) console.log(`--- ${file}\n${readFileSync(join(tmpdir(), file), 'utf8').slice(0, 6000)}`)
   }
   await browser.close()
   ods(root, 'stop')
