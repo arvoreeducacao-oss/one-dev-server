@@ -23,6 +23,7 @@ mkdirSync(join(first, 'app'), { recursive: true })
 mkdirSync(join(root, 'home'))
 writeFileSync(join(root, 'home/settings.json'), JSON.stringify({ port: 4400, mostAwake: 3, sleepAfterMinutes: 0.15, sleepWithTabMinutes: 0.15 }))
 for (const file of ['package.json', 'package-lock.json']) cpSync(fileURLToPath(new URL(file, import.meta.url)), join(first, file))
+writeFileSync(join(first, 'next.config.mjs'), "export default { basePath: '/shop' }\n")
 writeFileSync(join(first, 'app/layout.js'), 'export default function Layout({ children }) { return <html lang="en"><body>{children}</body></html> }\n')
 writeFileSync(join(first, 'app/button.js'), `'use client'
 import { useState } from 'react'
@@ -37,7 +38,7 @@ async function save() { 'use server'; return 'yes' }
 export default function Page() { return <main><h1>copy NAME</h1><Button save={save} /></main> }
 `)
 mkdirSync(join(first, 'app/old'))
-writeFileSync(join(first, 'app/old/route.js'), "export const GET = (request) => Response.redirect(new URL('/', request.url))\n")
+writeFileSync(join(first, 'app/old/route.js'), "export const GET = (request) => Response.redirect(new URL('/shop', request.url))\n")
 execFileSync('npm', ['ci', '--ignore-scripts', '--no-audit', '--no-fund', '--loglevel=error'], { cwd: first, stdio: 'inherit' })
 execFileSync('npm', ['audit', 'signatures'], { cwd: first, stdio: 'inherit' })
 say(`next ${JSON.parse(readFileSync(join(first, 'node_modules/next/package.json'), 'utf8')).version} is installed`)
@@ -64,7 +65,7 @@ try {
     page.on('request', (one) => { if (['document', 'fetch'].includes(one.resourceType())) note(`${one.method()} ${one.url()}`) })
     page.on('response', (one) => { if (['document', 'fetch'].includes(one.request().resourceType())) note(`${one.status()} ${one.url()}`) })
     page.on('requestfailed', (one) => note(`failed ${one.url()} ${one.failure()?.errorText}`))
-    await page.goto(urls[at], { timeout: 120_000 })
+    await page.goto(`${urls[at]}/shop`, { timeout: 120_000 })
     assert.equal(await page.textContent('h1'), `copy ${names[at]}`)
     return page
   }
@@ -85,8 +86,8 @@ try {
   await until(async () => await page.textContent('#save') === 'saved yes', 'the server action answers')
   say('a server action works behind the address')
   const moved = await browser.newPage()
-  await moved.goto(`${urls[1]}/old`)
-  assert.equal(moved.url(), `${urls[1]}/`)
+  await moved.goto(`${urls[1]}/shop/old`)
+  assert.equal(moved.url(), `${urls[1]}/shop`)
   await moved.close()
   say('a redirect stays at the address')
 
