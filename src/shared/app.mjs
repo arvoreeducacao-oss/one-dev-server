@@ -4,7 +4,7 @@ import { importsOf, targetsOf } from './imports.mjs'
 import { LOCKS, catchesAll } from './layout.mjs'
 import { copyFile, dropOwn } from './public.mjs'
 
-const OURS = new Set(['app', 'src', 'pages', 'public', 'v', 'soon', 'frozen', 'node_modules', 'package.json', 'tsconfig.json', 'jsconfig.json', 'next-env.d.ts', ...LOCKS])
+const OURS = new Set(['app', 'src', 'pages', 'public', 'v', 'soon', 'frozen', 'node_modules', 'package.json', 'tsconfig.json', 'jsconfig.json', 'next-env.d.ts', 'AGENTS.md', 'CLAUDE.md', ...LOCKS])
 const COPIED = /^(package\.json|postcss\.config\..+)$/
 const withoutEnd = (path) => path.slice(0, path.length - extname(path).length)
 const wayTo = (from, to) => { const way = relative(dirname(from), to); return way.startsWith('.') ? way : `./${way}` }

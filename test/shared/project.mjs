@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path'
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64')
 
 const FILES = {
+  'AGENTS.md': '<!-- BEGIN:nextjs-agent-rules -->\n\nRules that Next.js writes\n\n<!-- END:nextjs-agent-rules -->\n\nRules of the project\n',
   '.gitignore': 'node_modules\n.next\nnext-env.d.ts\n*.tsbuildinfo\npublic/made.txt\n',
   'tsconfig.json': '{\n  // comments are allowed here\n  "compilerOptions": {\n    "target": "ES2022", "lib": ["dom", "esnext"], "module": "esnext", "moduleResolution": "bundler", "jsx": "react-jsx", "strict": true, "noEmit": true, "allowJs": true, "skipLibCheck": true, "esModuleInterop": true, "resolveJsonModule": true, "isolatedModules": true, "incremental": true,\n    "plugins": [{ "name": "next" }],\n    "paths": { "@/*": ["./src/*"] },\n  },\n  "include": ["**/*.ts", "**/*.tsx"],\n  "exclude": ["node_modules"]\n}\n',
   'next.config.ts': `import { resolve } from 'node:path'
