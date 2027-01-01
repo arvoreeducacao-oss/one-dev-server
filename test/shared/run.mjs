@@ -204,6 +204,7 @@ try {
       ['src/lib/mark.ts', 'export const mark = (\n', 'broken code in the proxy', '/other'],
       ['src/lib/mark.ts', 'export const other = 1\n', 'a missing export in the proxy', '/other'],
       ['messages/en.json', '{ "home":\n', 'a broken message', ''],
+      ['src/i18n/request.ts', 'export default (\n', 'broken code in the start of the messages', ''],
       ['src/lib/client-word.ts', 'export const word = (\n', 'a broken client start', '']
     ]) {
       const before = readFileSync(join(dirOf('two'), path), 'utf8')

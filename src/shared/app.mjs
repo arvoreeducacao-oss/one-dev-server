@@ -95,8 +95,17 @@ export const createApp = ({ out, source, main, root, layout, aliases, settings, 
 
   const labels = (path) => {
     const all = [...store.copies.keys()].map((name) => [name, store.labelOf(name, path)]).filter(([, label]) => label)
-    const [[, common] = []] = all
-    return { common, apart: all.filter(([, label]) => label !== common) }
+    const [[first, common] = []] = all
+    return { first, common, apart: all.filter(([, label]) => label !== common) }
+  }
+
+  const choices = (path, { first, common, apart }, load) => {
+    const take = (name, label) => {
+      const broken = store.brokenJsonIn(name, path)
+      return broken ? `() => { throw new Error(${JSON.stringify(broken)}) }` : `() => ${load(label)}`
+    }
+    return `const common = ${apart.length ? take(first, common) : `() => ${load(common)}`}
+const apart = { ${apart.map(([name, label]) => `'${name}': ${take(name, label)}`).join(', ')} }`
   }
 
   const nameIn = (path) => path.split('/').at(-1)
@@ -110,14 +119,13 @@ export const createApp = ({ out, source, main, root, layout, aliases, settings, 
       store.put(at, /\.(ts|js)$/.test(path) ? `export { default } from '${wayTo(join(out, at), withoutEnd(whole))}'\n` : readFileSync(whole))
     }
     if (layout.door) {
-      const { common, apart } = labels(layout.door)
+      const all = labels(layout.door)
       const at = nameIn(layout.door)
       const way = (label) => `./v/${label}/${withoutEnd(layout.door)}`
       const word = withoutEnd(at)
       const matcher = readFileSync(join(source, layout.door), 'utf8').match(/export const config\b[\s\S]*$/)?.[0] ?? ''
-      if (common) {
-        store.put(at, `const common = () => require('${way(common)}')
-const apart = { ${apart.map(([name, label]) => `'${name}': () => require('${way(label)}')`).join(', ')} }
+      if (all.common) {
+        store.put(at, `${choices(layout.door, all, (label) => `require('${way(label)}')`)}
 
 export const ${word} = (request, event) => {
   const own = (apart[request.headers.get('${HEADER}')] ?? common)()
@@ -128,29 +136,27 @@ ${matcher}`)
       }
     }
     if (layout.intl) {
-      const { common, apart } = labels(layout.intl)
+      const all = labels(layout.intl)
       const way = (label) => wayTo(join(out, layout.intl), join(out, 'v', label, withoutEnd(layout.intl)))
-      if (common) {
-        store.put(layout.intl, apart.length ? `import { headers } from 'next/headers'
+      if (all.common) {
+        store.put(layout.intl, all.apart.length ? `import { headers } from 'next/headers'
 
-const common = () => import('${way(common)}')
-const apart = { ${apart.map(([name, label]) => `'${name}': () => import('${way(label)}')`).join(', ')} }
+${choices(layout.intl, all, (label) => `import('${way(label)}')`)}
 
 export default async (asked) => (await (apart[(await headers()).get('${HEADER}')] ?? common)()).default(asked)
-` : `export { default } from '${way(common)}'\n`)
+` : `export { default } from '${way(all.common)}'\n`)
       }
     }
     if (layout.client) {
-      const { common, apart } = labels(layout.client)
+      const all = labels(layout.client)
       const at = nameIn(layout.client)
       const way = (label) => `./v/${label}/${withoutEnd(layout.client)}`
-      if (common) {
-        store.put(at, apart.length ? `const common = () => require('${way(common)}')
-const apart = { ${apart.map(([name, label]) => `'${name}': () => require('${way(label)}')`).join(', ')} }
+      if (all.common) {
+        store.put(at, all.apart.length ? `${choices(layout.client, all, (label) => `require('${way(label)}')`)}
 const own = (apart[window.location.hostname.split('.').at(-3)] ?? common)()
 
 export const onRouterTransitionStart = (...all) => own.onRouterTransitionStart?.(...all)
-` : `export * from '${way(common)}'\n`)
+` : `export * from '${way(all.common)}'\n`)
       }
     }
   }

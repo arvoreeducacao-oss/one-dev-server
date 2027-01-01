@@ -78,12 +78,7 @@ const keep = () => {
   }, KEEP_AFTER_MS)
 }
 
-const versionsIn = (name) => {
-  const { files } = store.copies.get(name)
-  const all = new Set(beside.filter((path) => files.has(path)))
-  for (const path of all) for (const to of files.get(path).to) all.add(to)
-  return [...all].map((path) => `${files.get(path).label}/${path}`)
-}
+const versionsIn = (name) => store.everyFileOf(name, beside).map(({ label, path }) => `${label}/${path}`)
 
 const weave = async (copy) => {
   if (!copy.changed) return

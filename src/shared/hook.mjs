@@ -28,6 +28,7 @@ const envs = new Map()
 const asking = new AsyncLocalStorage()
 process.env = new Proxy(process.env, {
   get: (all, name) => asking.getStore()?.[name] ?? all[name],
+  has: (all, name) => name in all || name in (asking.getStore() ?? {}),
   set: (all, name, value) => { all[name] = value; return true }
 })
 const { emit } = Server.prototype
