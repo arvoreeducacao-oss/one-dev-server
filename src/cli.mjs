@@ -11,7 +11,7 @@ const HELP = `one-dev-server ${VERSION}
   one-dev-server up [--name <copy>]   give this folder an address and print it
   one-dev-server ls                   show every copy, awake or asleep
   one-dev-server logs [<copy>]        print what the copy's server said
-  one-dev-server sleep [<copy>]       put a copy to sleep now
+  one-dev-server sleep [<copy>]       put a copy to sleep now, and only this one
   one-dev-server rm [<copy>]          forget a copy
   one-dev-server stop                 close every copy and the gate
 
@@ -34,6 +34,19 @@ const table = (rows) => {
   return rows.map((row) => row.map((cell, at) => cell.padEnd(wide[at])).join('  ').trimEnd()).join('\n')
 }
 
+const rowsOf = (all) => {
+  const isShared = all.some((one) => one.shared)
+  const firsts = new Map()
+  const rows = all.map((one) => {
+    const state = one.trouble ? `${one.state} (${one.trouble})` : one.state || 'asleep'
+    const first = one.shared && one.state === 'awake' ? firsts.get(one.server) ?? firsts.set(one.server, one.id).get(one.server) : one.id
+    const memory = first === one.id ? megabytes(one.memory) : `in ${first}`
+    return [one.id, state, one.shared && one.state !== 'awake' ? '' : memory, one.url || '']
+  })
+  const notes = all.filter((one) => one.note).map((one) => `${one.id} has its own server: ${one.note}`)
+  return [table([['COPY', 'STATE', isShared ? 'SERVER' : 'MEMORY', 'ADDRESS'], ...rows]), ...notes].join('\n')
+}
+
 const commands = {
   up: async () => {
     await ensureGate()
@@ -43,7 +56,7 @@ const commands = {
   ls: async () => {
     const all = await about() ? await call('list') : JSON.parse(readFileSync(places().copies, 'utf8'))
     if (!all.length) return say([], 'No copies yet. Run "one-dev-server up" in a project folder.')
-    say(all, table([['COPY', 'STATE', 'MEMORY', 'ADDRESS'], ...all.map((one) => [one.id, one.trouble ? `${one.state} (${one.trouble})` : one.state || 'asleep', megabytes(one.memory), one.url || ''])]))
+    say(all, rowsOf(all))
   },
   logs: async () => {
     const { path } = await call('log', which)

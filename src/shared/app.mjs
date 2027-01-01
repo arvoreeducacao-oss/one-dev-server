@@ -102,6 +102,13 @@ export const createApp = ({ out, source, main, root, layout, aliases, settings, 
   const nameIn = (path) => path.split('/').at(-1)
 
   const putDoors = () => {
+    const [[name, { names }]] = store.copies
+    for (const path of names) {
+      if (!layout.isForAll(path)) continue
+      const at = join('app', nameIn(path))
+      const whole = join(out, 'v', store.labelOf(name, path), path)
+      store.put(at, /\.(ts|js)$/.test(path) ? `export { default } from '${wayTo(join(out, at), withoutEnd(whole))}'\n` : readFileSync(whole))
+    }
     if (layout.door) {
       const { common, apart } = labels(layout.door)
       const at = nameIn(layout.door)
@@ -160,7 +167,7 @@ export const onRouterTransitionStart = (...all) => own.onRouterTransitionStart?.
 
   const close = (name) => {
     dropOwn(out, name)
-    putDoors()
+    if (store.copies.size) putDoors()
   }
 
   const begin = (first) => {
@@ -177,7 +184,6 @@ export const onRouterTransitionStart = (...all) => own.onRouterTransitionStart?.
       freeze([path])
       store.put(nameIn(path), `export * from './frozen/${withoutEnd(path)}'\n`)
     }
-    for (const path of store.copies.get(first).names) if (layout.isForAll(path)) link(join('app', nameIn(path)), join(out, 'v', store.labelOf(first, path), path))
     putDoors()
   }
 

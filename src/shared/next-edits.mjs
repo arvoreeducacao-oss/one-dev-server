@@ -101,6 +101,16 @@ const EDITS = [
             }
             for (const message of state.messages.values()){`
   },
+  {
+    file: HOT,
+    from: [`const payload = JSON.stringify(action); for (const client of [ ...clientsWithoutHtmlRequestId, ...clientsByHtmlRequestId.values() ]){ client.send(payload);`],
+    to: `const payload = JSON.stringify(action);
+            const { ADDED_PAGE, REMOVED_PAGE } = _hotreloadertypes.HMR_MESSAGE_SENT_TO_BROWSER;
+            const copy = [ADDED_PAGE, REMOVED_PAGE].includes(action.type) ? copyOfPage(action.data[0]) : null;
+            for (const client of [...clientsWithoutHtmlRequestId, ...clientsByHtmlRequestId.values()]) {
+                if (!meets(copy, clientStates.get(client)?.copy ?? null)) continue;
+                client.send(payload);`
+  },
   { file: HOT, from: [`const sendHmr = (id, message)=>{`], to: `const sendHmr = (id, message, copy = copyOfKey(id))=>{` },
   {
     file: HOT,

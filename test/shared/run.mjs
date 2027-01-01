@@ -79,7 +79,7 @@ const open = async (name, path = '') => {
 const textOf = (page, id) => page.textContent(`#${id}`, { timeout: 1000 })
 const shows = async (page, id, text, most) => until(async () => { const got = await textOf(page, id); return got === text || got }, `#${id} shows "${text}"`, most)
 const alive = async (page) => { await until(async () => { await page.click('#count', { timeout: 1000 }); return /count [1-9]/.test(await textOf(page, 'count')) }, 'the page is alive'); return textOf(page, 'count') }
-const get = async (name, path = '') => { const said = await fetch(`${urlOf(name)}${path}`, { redirect: 'manual' }); return { code: said.status, text: await said.text(), headers: said.headers } }
+const get = async (name, path = '') => { const said = await fetch(`${urlOf(name)}${path}`, { redirect: 'manual', headers: { connection: 'close' } }); return { code: said.status, text: await said.text(), headers: said.headers } }
 
 const pages = {}
 try {
@@ -187,8 +187,8 @@ try {
     change('two', 'src/lib/mark.ts', 'common mark', 'mark of two')
     change('two', 'messages/en.json', 'hello', 'hello from two')
     change('two', 'src/lib/client-word.ts', 'common client', 'client of two')
-    await until(async () => { const mark = (await get('two')).headers.get('x-mark'); return mark === 'mark of two /' || mark }, 'two has its mark')
-    assert.equal((await get('main')).headers.get('x-mark'), 'common mark /')
+    await until(async () => { const mark = (await get('two', '/other')).headers.get('x-mark'); return mark === 'mark of two /other' || mark }, 'two has its mark')
+    assert.equal((await get('main', '/other')).headers.get('x-mark'), 'common mark /other')
     await until(async () => (await get('two')).text.includes('hello from two'), 'two has its message')
     assert.ok(!(await get('main')).text.includes('hello from two'))
     const page = await open('two')
