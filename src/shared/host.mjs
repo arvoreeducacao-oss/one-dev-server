@@ -16,7 +16,7 @@ const MANY = 200
 const KEEP_AFTER_MS = 3000
 const SWEEP_AFTER_MS = 120_000
 const OPEN_MOST_MS = 90_000
-const APART_MS = 100
+const APART_MS = 1000
 
 const { source, main, base, root, next, options, out, port, door, link, first } = JSON.parse(process.env.ONE_DEV_SERVER_SHARED)
 delete process.env.ONE_DEV_SERVER_SHARED
@@ -87,16 +87,16 @@ let isStyling = false
 let wroteAt = 0
 
 const tellWrite = async (door, names, began) => {
-  const isClose = began - wroteAt < APART_MS
   wroteAt = Date.now()
-  const said = await callIfOpen(door, { copies: names, from: began, to: wroteAt })
-  return Boolean(said && (isClose || said.isCrossed))
+  return Boolean((await callIfOpen(door, { copies: names, from: began, to: wroteAt }))?.isCrossed)
 }
 
 const styleAgain = async () => {
   while (unsure.size) {
     await callIfOpen('/quiet', {})
+    const quietAt = Date.now()
     await inLine(async () => {
+      if (wroteAt > quietAt) return
       const places = [...unsure]
       unsure.clear()
       const began = Date.now()
@@ -120,9 +120,10 @@ const weave = async (copy) => {
   copy.changed = null
   if (paths?.length === 0) return
   const began = Date.now()
+  const isClose = began - wroteAt < APART_MS
   const said = await store.sync(copy.name, copy.dir, paths)
   const styles = said.written + said.moved + said.routes ? store.takeStyles(copy.name) : []
-  if (said.written + said.moved + said.routes && (await tellWrite('/edited', now ? [copy.name] : [], began) || (now && said.written > 1))) doubt(styles)
+  if (said.written + said.moved + said.routes && (await tellWrite('/edited', now ? [copy.name] : [], began) || isClose || (now && said.written > 1))) doubt(styles)
   const versions = versionsIn(copy.name)
   if (copy.versions !== versions.join()) {
     copy.versions = versions.join()

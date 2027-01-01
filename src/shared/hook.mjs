@@ -7,9 +7,14 @@ import { EDITED, editNext } from './next-edits.mjs'
 
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
-const NOTICED_WITHIN_MS = 250
-const OPENS_WITHIN_MS = 1000
-const LATE_MOST_MS = 10_000
+const NOTICED_AFTER_MS = 50
+const TURN_MS = 40
+const TURNS_TO_NOTICE = 8
+const TURNS_OF_CALM = 5
+const BUSY_FOR_MS = 1000
+const LAG_MS = 100
+const OPENS_WITHIN_MS = 2000
+const LATE_MOST_MS = 20_000
 const QUIET_MOST_MS = 30_000
 const ROUTE_GROUP = /^\(.*\)$/
 const VERSION = /\/\.one-dev-server\/[^/]+\/v\/(.+)$/
@@ -25,6 +30,7 @@ const pages = new Set()
 let isBuilding = false
 let startedAt = 0
 let endedAt = 0
+let visitedAt = 0
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -46,9 +52,19 @@ process.env = new Proxy(process.env, {
 const { emit } = Server.prototype
 Server.prototype.emit = function (name, ...rest) {
   const copy = ['request', 'upgrade'].includes(name) ? rest[0].headers['x-one-dev-copy'] : undefined
+  if (copy && name === 'request' && !rest[0].url.includes('/_next/')) visitedAt = Date.now()
   const env = envs.get(copy)
   return env ? asking.run({ copy, env }, () => emit.call(this, name, ...rest)) : emit.call(this, name, ...rest)
 }
+
+const noteWrite = async (all, copies) => {
+  const write = { noticedAt: 0 }
+  for (const copy of copies) all.set(copy, write)
+  for (let turn = 0; turn < TURNS_TO_NOTICE && !write.noticedAt; turn += 1) await wait(TURN_MS)
+  write.noticedAt ||= Date.now()
+}
+const isUnseen = (all, copy, at = Date.now()) => all.has(copy) && !(all.get(copy).noticedAt && all.get(copy).noticedAt < at)
+const isUnseenBy = (copy, at) => isUnseen(edits, copy, at) || isUnseen(restyles, copy, at)
 
 const makeLate = (page) => {
   if (page.isLate) return
@@ -56,8 +72,7 @@ const makeLate = (page) => {
   const since = Date.now()
   const look = () => {
     if (!pages.has(page)) return
-    const now = Date.now()
-    if (now - since < LATE_MOST_MS && (isBuilding || now - (edits.get(page.copy) ?? 0) < NOTICED_WITHIN_MS)) return setTimeout(look, 30).unref()
+    if (Date.now() - since < LATE_MOST_MS && (isBuilding || isUnseenBy(page.copy))) return setTimeout(look, 30).unref()
     page.isLate = false
     page.reload()
   }
@@ -88,15 +103,13 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
   isStale: (page, seen) => {
     const [version, at] = seen.split('@')
     const isOpening = at !== undefined && Date.now() - page.bornAt < OPENS_WITHIN_MS
-    const editedAt = edits.get(page.copy) ?? 0
-    const restyledAt = restyles.get(page.copy) ?? 0
-    const isRestyling = isBuilding || endedAt < restyledAt
-    if (isOpening && (editedAt > at - NOTICED_WITHIN_MS || (restyledAt > at && isRestyling))) makeLate(page)
+    if (isOpening && isUnseenBy(page.copy, Number(at))) makeLate(page)
     return version !== state.versionOf(page.copy)
   },
   starts: () => {
     isBuilding = true
     startedAt = Date.now()
+    for (const write of [...edits.values(), ...restyles.values()]) write.noticedAt ||= startedAt + NOTICED_AFTER_MS
   },
   settled: () => {
     isBuilding = false
@@ -143,27 +156,31 @@ const hasRoutesOf = (copy) => {
 const reloadWaiting = (copies, since) => {
   for (const page of pages) if (copies.includes(page.copy) && (page.waiting > 0 || page.readyAt > since)) makeLate(page)
 }
-const isCrossed = (from, to) => (isBuilding && startedAt <= to) || endedAt >= from
+const isStarted = (to) => isBuilding && startedAt <= to
 
 const doors = {
-  facts: ({ copy, env, versions }) => {
+  facts: async ({ copy, env, versions }) => {
     envs.set(copy, env)
     uses.set(copy, new Set(versions))
+    while (isUnseen(edits, copy)) await wait(10)
     return { basePath: state.basePath }
   },
   uses: ({ copy, versions }) => { uses.set(copy, new Set(versions)) },
   edited: ({ copies, from, to }) => {
-    for (const copy of copies) edits.set(copy, from)
+    void noteWrite(edits, copies)
     reloadWaiting(copies, from)
-    return { isCrossed: isCrossed(from, to) }
+    return { isCrossed: isStarted(to) || Math.max(endedAt, visitedAt) > from - BUSY_FOR_MS || Date.now() - to > LAG_MS }
   },
   restyled: ({ copies, from, to }) => {
-    for (const copy of copies) restyles.set(copy, from)
+    void noteWrite(restyles, copies)
     reloadWaiting(copies, from)
-    return { isCrossed: isCrossed(from, to) }
+    return { isCrossed: isStarted(to) }
   },
   quiet: async () => {
-    for (const end = Date.now() + QUIET_MOST_MS; isBuilding && Date.now() < end;) await wait(10)
+    for (let end = Date.now() + QUIET_MOST_MS, calm = 0; calm < TURNS_OF_CALM && Date.now() < end;) {
+      await wait(TURN_MS)
+      calm = isBuilding ? 0 : calm + 1
+    }
   },
   moving: ({ copy, files }) => {
     const recent = (moved.get(copy) ?? []).filter(([, at]) => at > Date.now() - MOVED_FOR_MS)
