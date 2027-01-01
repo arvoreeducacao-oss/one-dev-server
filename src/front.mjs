@@ -1,7 +1,7 @@
 import { createServer, request as ask } from 'node:http'
 
 const ACTIVE_FRAME = 200
-const LIVE_PATH = /^\/_next\/|^\/__|^\/@vite|[?&]token=/
+const LIVE_PATH = /^[^?]*\/(?:_next|@vite|__[\w-]+)(?:\/|$|\?)|[?&]token=/
 const HOP = new Set(['connection', 'keep-alive', 'transfer-encoding'])
 const ANSI = /\u001b\[[0-9;]*m/g
 
