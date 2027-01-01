@@ -12,6 +12,7 @@ const TURN_MS = 40
 const TURNS_TO_NOTICE = 8
 const TURNS_OF_CALM = 5
 const BUSY_FOR_MS = 1000
+const CONNECTED_FOR_MS = 300
 const LAG_MS = 100
 const OPENS_WITHIN_MS = 2000
 const LATE_MOST_MS = 20_000
@@ -31,6 +32,7 @@ let isBuilding = false
 let startedAt = 0
 let endedAt = 0
 let visitedAt = 0
+let openedAt = 0
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -119,6 +121,7 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
   opens: (copy, reload) => {
     const page = { copy, reload, bornAt: Date.now(), readyAt: 0, waiting: 0, isLate: false }
     pages.add(page)
+    openedAt = page.bornAt
     return page
   },
   closes: (page) => pages.delete(page),
@@ -179,7 +182,8 @@ const doors = {
   quiet: async () => {
     for (let end = Date.now() + QUIET_MOST_MS, calm = 0; calm < TURNS_OF_CALM && Date.now() < end;) {
       await wait(TURN_MS)
-      calm = isBuilding ? 0 : calm + 1
+      const isOpening = Date.now() - visitedAt < BUSY_FOR_MS || Date.now() - openedAt < CONNECTED_FOR_MS
+      calm = isBuilding || isOpening ? 0 : calm + 1
     }
   },
   moving: ({ copy, files }) => {

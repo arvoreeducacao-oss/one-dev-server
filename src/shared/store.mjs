@@ -101,7 +101,7 @@ export const createStore = ({ out, base, aliases, rootsOf, routeOf, hints = new 
 
   const takeStyles = (name) => {
     const places = new Set(restyled)
-    for (const place of entries.keys()) if (users.get(place)?.has(name)) places.add(place)
+    if (name) for (const place of entries.keys()) if (users.get(place)?.has(name)) places.add(place)
     restyled.clear()
     return [...places]
   }

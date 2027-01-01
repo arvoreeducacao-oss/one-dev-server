@@ -122,7 +122,7 @@ const weave = async (copy) => {
   const began = Date.now()
   const isClose = began - wroteAt < APART_MS
   const said = await store.sync(copy.name, copy.dir, paths)
-  const styles = said.written + said.moved + said.routes ? store.takeStyles(copy.name) : []
+  const styles = said.written + said.moved + said.routes ? store.takeStyles(now && copy.name) : []
   if (said.written + said.moved + said.routes && (await tellWrite('/edited', now ? [copy.name] : [], began) || isClose || (now && said.written > 1))) doubt(styles)
   const versions = versionsIn(copy.name)
   if (copy.versions !== versions.join()) {
