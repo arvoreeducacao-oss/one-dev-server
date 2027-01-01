@@ -86,10 +86,10 @@ const unsure = new Set()
 let isStyling = false
 let wroteAt = 0
 
-const tellEdit = async (names, began) => {
+const tellWrite = async (door, names, began) => {
   const isClose = began - wroteAt < APART_MS
   wroteAt = Date.now()
-  const said = await callIfOpen('/edited', { copies: names, from: began, to: wroteAt })
+  const said = await callIfOpen(door, { copies: names, from: began, to: wroteAt })
   return Boolean(said && (isClose || said.isCrossed))
 }
 
@@ -100,7 +100,7 @@ const styleAgain = async () => {
       const places = [...unsure]
       unsure.clear()
       const began = Date.now()
-      if (await tellEdit(store.styleAgain(places), began)) for (const place of places) unsure.add(place)
+      if (await tellWrite('/restyled', store.styleAgain(places), began)) for (const place of places) unsure.add(place)
     })
   }
 }
@@ -122,7 +122,7 @@ const weave = async (copy) => {
   const began = Date.now()
   const said = await store.sync(copy.name, copy.dir, paths)
   const styles = said.written + said.moved + said.routes ? store.takeStyles(copy.name) : []
-  if (said.written + said.moved + said.routes && (await tellEdit(now ? [copy.name] : [], began) || (now && said.written > 1))) doubt(styles)
+  if (said.written + said.moved + said.routes && (await tellWrite('/edited', now ? [copy.name] : [], began) || (now && said.written > 1))) doubt(styles)
   const versions = versionsIn(copy.name)
   if (copy.versions !== versions.join()) {
     copy.versions = versions.join()

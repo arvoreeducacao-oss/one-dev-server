@@ -8,7 +8,7 @@ import { EDITED, editNext } from './next-edits.mjs'
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
 const NOTICED_WITHIN_MS = 250
-const YOUNG_FOR_MS = 1000
+const OPENS_WITHIN_MS = 1000
 const LATE_MOST_MS = 10_000
 const QUIET_MOST_MS = 30_000
 const ROUTE_GROUP = /^\(.*\)$/
@@ -18,6 +18,7 @@ const moved = new Map()
 const reloaded = new Map()
 const uses = new Map()
 const edits = new Map()
+const restyles = new Map()
 const changes = new Map()
 const counted = new Set()
 const pages = new Set()
@@ -86,8 +87,11 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
   renderedAs: (copy) => `${state.versionOf(copy)}@${Date.now()}`,
   isStale: (page, seen) => {
     const [version, at] = seen.split('@')
-    if (at !== undefined && !page.isChecked && (edits.get(page.copy) ?? 0) > Number(at) - NOTICED_WITHIN_MS) makeLate(page)
-    page.isChecked = true
+    if (at !== undefined) page.askedAt = Math.min(page.askedAt, Number(at))
+    const now = Date.now()
+    const since = now - page.bornAt < OPENS_WITHIN_MS ? page.askedAt : now - OPENS_WITHIN_MS
+    const restyledAt = restyles.get(page.copy) ?? 0
+    if ((edits.get(page.copy) ?? 0) > since - NOTICED_WITHIN_MS || (restyledAt > since && (isBuilding || endedAt < restyledAt))) makeLate(page)
     return version !== state.versionOf(page.copy)
   },
   starts: () => {
@@ -100,7 +104,8 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
     counted.clear()
   },
   opens: (copy, reload) => {
-    const page = { copy, reload, bornAt: Date.now(), readyAt: 0, waiting: 0, isLate: false, isChecked: false }
+    const now = Date.now()
+    const page = { copy, reload, bornAt: now, askedAt: now, readyAt: 0, waiting: 0, isLate: false }
     pages.add(page)
     return page
   },
@@ -136,6 +141,11 @@ const hasRoutesOf = (copy) => {
   return false
 }
 
+const reloadWaiting = (copies, since) => {
+  for (const page of pages) if (copies.includes(page.copy) && (page.waiting > 0 || page.readyAt > since)) makeLate(page)
+}
+const isCrossed = (from, to) => (isBuilding && startedAt <= to) || endedAt >= from
+
 const doors = {
   facts: ({ copy, env, versions }) => {
     envs.set(copy, env)
@@ -145,8 +155,13 @@ const doors = {
   uses: ({ copy, versions }) => { uses.set(copy, new Set(versions)) },
   edited: ({ copies, from, to }) => {
     for (const copy of copies) edits.set(copy, from)
-    for (const page of pages) if (copies.includes(page.copy) && (page.waiting > 0 || from < Math.max(page.bornAt + YOUNG_FOR_MS, page.readyAt))) makeLate(page)
-    return { isCrossed: (isBuilding && startedAt <= to) || endedAt >= from }
+    reloadWaiting(copies, from)
+    return { isCrossed: isCrossed(from, to) }
+  },
+  restyled: ({ copies, from, to }) => {
+    for (const copy of copies) restyles.set(copy, from)
+    reloadWaiting(copies, from)
+    return { isCrossed: isCrossed(from, to) }
   },
   quiet: async () => {
     for (const end = Date.now() + QUIET_MOST_MS; isBuilding && Date.now() < end;) await wait(10)
