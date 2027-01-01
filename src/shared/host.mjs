@@ -78,6 +78,13 @@ const keep = () => {
   }, KEEP_AFTER_MS)
 }
 
+const versionsIn = (name) => {
+  const { files } = store.copies.get(name)
+  const all = new Set(beside.filter((path) => files.has(path)))
+  for (const path of all) for (const to of files.get(path).to) all.add(to)
+  return [...all].map((path) => `${files.get(path).label}/${path}`)
+}
+
 const weave = async (copy) => {
   if (!copy.changed) return
   const now = store.copies.get(copy.name)
@@ -87,6 +94,11 @@ const weave = async (copy) => {
   if (paths?.length === 0) return
   const began = performance.now()
   const said = await store.sync(copy.name, copy.dir, paths)
+  const versions = versionsIn(copy.name)
+  if (copy.versions !== versions.join()) {
+    copy.versions = versions.join()
+    await callIfOpen('/uses', { copy: copy.name, versions })
+  }
   app.refresh(copy.name)
   if (!now || said.routes) await callIfOpen('/routes', { copy: copy.name })
   keep()
@@ -144,7 +156,7 @@ const tabs = ({ name, count }) => {
 }
 
 const doors = {
-  enter: async (said) => { await enter(said); tabs(said); return callWhenOpen('/facts', { copy: said.name, env: said.env }) },
+  enter: async (said) => { await enter(said); tabs(said); return callWhenOpen('/facts', { copy: said.name, env: said.env, versions: versionsIn(said.name) }) },
   leave: async ({ name }) => { await inLine(() => leave(name)) },
   tabs
 }

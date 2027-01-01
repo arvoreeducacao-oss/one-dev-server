@@ -116,12 +116,11 @@ export const createApp = ({ out, source, main, root, layout, aliases, settings, 
       const word = withoutEnd(at)
       const matcher = readFileSync(join(source, layout.door), 'utf8').match(/export const config\b[\s\S]*$/)?.[0] ?? ''
       if (common) {
-        store.put(at, `import * as common from '${way(common)}'
-${apart.map(([, label], i) => `import * as own${i} from '${way(label)}'\n`).join('')}
-const apart = { ${apart.map(([name], i) => `'${name}': own${i}`).join(', ')} }
+        store.put(at, `const common = () => require('${way(common)}')
+const apart = { ${apart.map(([name, label]) => `'${name}': () => require('${way(label)}')`).join(', ')} }
 
 export const ${word} = (request, event) => {
-  const own = apart[request.headers.get('${HEADER}')] ?? common
+  const own = (apart[request.headers.get('${HEADER}')] ?? common)()
   return (own.${word} ?? own.default)(request, event)
 }
 

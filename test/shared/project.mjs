@@ -87,6 +87,10 @@ import { Name } from '@/parts/name'
 
 export default function Other() { return <main><h1 id="name">other <Name /></h1><Link id="home" href="/">home</Link></main> }
 `,
+  'src/app/late/page.tsx': `import { getTranslations } from 'next-intl/server'
+
+export default async function Late() { return <h1 id="name">late {(await getTranslations('home'))('greeting')}</h1> }
+`,
   'src/app/items/[id]/page.tsx': "export default async function Item({ params }: { params: Promise<{ id: string }> }) { return <h1 id=\"name\">item {(await params).id}</h1> }\n",
   'src/app/api/who/route.ts': "export const GET = (request: Request) => Response.json({ host: request.headers.get('host'), url: request.url })\n",
   'src/parts/name.tsx': "export const Name = () => <>common name</>\n",

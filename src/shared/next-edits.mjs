@@ -1,5 +1,6 @@
 const HOT = 'dist/server/dev/hot-reloader-turbopack.js'
 const ROUTES = 'dist/server/lib/router-utils/setup-dev-bundler.js'
+const ISSUES = 'dist/shared/lib/turbopack/utils.js'
 
 const EDITS = [
   {
@@ -9,12 +10,9 @@ const EDITS = [
     const shared = globalThis[Symbol.for('one-dev-server')];
     shared.entries = ()=>currentEntrypoints.app;
     const copyOfPage = (page)=>page.split('/')[1] || null;
-    const copyOfKey = (key)=>{
-        if (!key.startsWith('{')) return null;
-        const { type, page } = (0, _entrykey.splitEntryKey)(key);
-        return type === 'app' ? copyOfPage(page) : null;
-    };
+    const { copyOfKey } = shared;
     const meets = (one, other)=>one === null || other === null || one === other;
+    const seenBy = (copy, all = currentEntryIssues)=>[...all].filter(([key])=>meets(copy, copyOfKey(key))).map(([key, issues])=>[key, new Map([...issues].filter(([, issue])=>shared.concerns(copy, issue)))]);
     const changedCopies = new Set();
     const copiesToReload = new Set();`
   },
@@ -74,8 +72,7 @@ const EDITS = [
     file: HOT,
     from: [`function hasCompilationErrors() { for (const [, issueMap] of currentEntryIssues){`],
     to: `function hasCompilationErrors(copy = null) {
-        for (const [key, issueMap] of currentEntryIssues){
-            if (!meets(copy, copyOfKey(key))) continue;`
+        for (const [, issueMap] of seenBy(copy)){`
   },
   {
     file: HOT,
@@ -89,7 +86,7 @@ const EDITS = [
     to: `if (!state || hasCompilationErrors(state.copy)) {
                 continue;
             }
-            for (const [, issueMap] of state.clientIssues){`
+            for (const [, issueMap] of seenBy(state.copy, state.clientIssues)){`
   },
   {
     file: HOT,
@@ -130,16 +127,14 @@ const EDITS = [
     file: HOT,
     from: [`const errors = []; for (const entryIssues of currentEntryIssues.values()){ for (const issue of entryIssues.values()){`],
     to: `const errors = [];
-                for (const [key, entryIssues] of currentEntryIssues){
-                    if (!meets(copy, copyOfKey(key))) continue;
+                for (const [, entryIssues] of seenBy(copy)){
                     for (const issue of entryIssues.values()){`
   },
   {
     file: HOT,
     from: [`for (const entryIssues of currentEntryIssues.values()){ for (const issue of entryIssues.values()){ if (issue.severity !== 'warning') { const message =`],
     to: `const copy = currentEntrypoints.app.size > 0 && !page.startsWith('/_') ? copyOfPage(page) : null;
-            for (const [key, entryIssues] of currentEntryIssues){
-                if (!meets(copy, copyOfKey(key))) continue;
+            for (const [, entryIssues] of seenBy(copy)){
                 for (const issue of entryIssues.values()){
                     if (issue.severity !== 'warning') {
                         const message =`
@@ -154,10 +149,9 @@ const EDITS = [
     file: HOT,
     from: [`const clientErrors = new Map(errors);`],
     to: `const clientErrors = new Map(errors);
-                            for (const [key, issueMap] of currentEntryIssues){
-                                if (meets(copyOfKey(key), state.copy)) addToErrorsMap(clientErrors, issueMap);
-                            }`
+                            addErrors(clientErrors, new Map(seenBy(state.copy)));`
   },
+  { file: HOT, from: [`addErrors(clientErrors, state.clientIssues);`], to: `addErrors(clientErrors, new Map(seenBy(state.copy, state.clientIssues)));` },
   {
     file: ROUTES,
     from: [`const knownFiles = wp.getTimeInfoEntries();`],
@@ -188,10 +182,18 @@ const EDITS = [
     from: [`wp.watch({`],
     to: `globalThis[Symbol.for('one-dev-server')].readRoutes = ()=>Promise.all(wp.listeners('aggregated').map((one)=>one()));
         wp.watch({`
+  },
+  {
+    file: ISSUES,
+    from: [`for (const issue of result.issues){ if (issue.severity !== 'error' && issue.severity !== 'fatal'`],
+    to: `const shared = globalThis[Symbol.for('one-dev-server')];
+    for (const issue of result.issues){
+        if (shared && !shared.concerns(shared.copyOfKey(key), issue)) continue;
+        if (issue.severity !== 'error' && issue.severity !== 'fatal'`
   }
 ]
 
-export const EDITED = [HOT, ROUTES]
+export const EDITED = [HOT, ROUTES, ISSUES]
 
 const shapeOf = (text) => new RegExp(text.trim().split(/\s+/).map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+'), 'g')
 

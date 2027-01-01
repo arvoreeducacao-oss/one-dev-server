@@ -8,9 +8,11 @@ import { EDITED, editNext } from './next-edits.mjs'
 const MOVED_FOR_MS = 60_000
 const ROUTE_MOST_MS = 20_000
 const ROUTE_GROUP = /^\(.*\)$/
+const VERSION = /\/\.one-dev-server\/[^/]+\/v\/(.+)$/
 
 const moved = new Map()
 const reloaded = new Map()
+const uses = new Map()
 const plain = (path) => path.split('/').filter((part) => part && !ROUTE_GROUP.test(part)).join('/')
 const wait = (ms) => new Promise((done) => setTimeout(done, ms))
 
@@ -38,6 +40,15 @@ const state = globalThis[Symbol.for('one-dev-server')] = {
   basePath: '',
   entries: () => new Map(),
   readRoutes: null,
+  copyOfKey: (key) => {
+    if (!key.startsWith('{')) return null
+    const { type, page } = JSON.parse(key)
+    return type === 'app' ? page.split('/')[1] || null : null
+  },
+  concerns: (copy, { filePath }) => {
+    const [, version] = VERSION.exec(filePath) ?? []
+    return copy === null || !version || !uses.has(copy) || uses.get(copy).has(version) || ![...uses.values()].some((all) => all.has(version))
+  },
   reloaded: (copy) => reloaded.set(copy, Date.now()),
   hasMoved: (copy, page) => {
     const own = plain(page.replace(/\/(page|route)$/, ''))
@@ -61,10 +72,12 @@ const hasRoutesOf = (copy) => {
 }
 
 const doors = {
-  facts: ({ copy, env }) => {
+  facts: ({ copy, env, versions }) => {
     envs.set(copy, env)
+    uses.set(copy, new Set(versions))
     return { basePath: state.basePath }
   },
+  uses: ({ copy, versions }) => { uses.set(copy, new Set(versions)) },
   moving: ({ copy, files }) => {
     const recent = (moved.get(copy) ?? []).filter(([, at]) => at > Date.now() - MOVED_FOR_MS)
     moved.set(copy, [...recent, ...files.map((file) => [file, Date.now()])])

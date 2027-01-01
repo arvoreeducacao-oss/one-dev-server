@@ -198,6 +198,32 @@ try {
     assert.equal(await other.evaluate(() => window.clientWord), 'common client')
     await other.close()
   })
+  await step('a broken proxy, message or client start leaves the other copies alone', async () => {
+    const name = readFileSync(join(main, 'src/parts/name.tsx'), 'utf8')
+    for (const [path, text, what, address] of [
+      ['src/lib/mark.ts', 'export const mark = (\n', 'broken code in the proxy', '/other'],
+      ['src/lib/mark.ts', 'export const other = 1\n', 'a missing export in the proxy', '/other'],
+      ['messages/en.json', '{ "home":\n', 'a broken message', ''],
+      ['src/lib/client-word.ts', 'export const word = (\n', 'a broken client start', '']
+    ]) {
+      const before = readFileSync(join(dirOf('two'), path), 'utf8')
+      write('two', path, text)
+      await until(async () => { const { code } = await get('two', address); return code === 500 || code }, `two answers 500 with ${what}`)
+      for (let turn = 0; turn < 3; turn += 1) for (const other of ['main', 'three']) {
+        const said = await get(other, '/other')
+        assert.equal(said.code, 200, `${other} beside ${what}`)
+        assert.equal(said.headers.get('x-mark'), 'common mark /other')
+      }
+      if (path.endsWith('.json')) assert.match((await get('main', '/late')).text, /late (<!-- -->)?hello/)
+      write('main', 'src/parts/name.tsx', `export const Name = () => <>main beside ${what}</>\n`)
+      await shows(pages.main, 'name', `main beside ${what}`)
+      assert.equal(await pages.main.$$eval('nextjs-portal', (all) => all.some((one) => one.shadowRoot?.querySelector('[role="dialog"]'))), false, what)
+      write('two', path, before)
+      await until(async () => { const { code } = await get('two', address); return code === 200 || code }, `two answers again after ${what}`)
+    }
+    write('main', 'src/parts/name.tsx', name)
+    await shows(pages.main, 'name', 'main while two is broken')
+  })
   await step('a server action, a redirect, a link and a parameter', async () => {
     await pages.three.click('#save')
     await shows(pages.three, 'save', 'saved yes')
