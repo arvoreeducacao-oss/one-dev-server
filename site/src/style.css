@@ -82,7 +82,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .tag { --dx: -50%; --dy: -100%; translate: var(--dx) var(--dy); padding: 2px 5px; border-radius: 3px; background: color-mix(in srgb, var(--ground) 82%, transparent); text-align: center; }
 .tag[data-side='right'] { --dx: 0%; --dy: -50%; text-align: left; }
 .tag[data-side='left'] { --dx: -100%; --dy: -100%; }
-.tag[data-side='pane'] { --dx: -74%; }
+.tag[data-side='pane'] { --dx: -94%; }
 .tag[data-side='under'] { --dx: -100%; --dy: 2px; }
 
 .step { position: relative; height: 150svh; pointer-events: none; }
@@ -99,7 +99,7 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .button:active { transform: translateY(1px); }
 .plain { color: var(--ink); white-space: nowrap; }
 
-.change { display: flex; gap: 36px; }
+.change { display: flex; flex-wrap: wrap; gap: 14px 36px; }
 .change dt { font-size: 15px; color: var(--soft); }
 .change dd { font-size: 27px; font-weight: 640; font-stretch: 108%; letter-spacing: -0.01em; white-space: nowrap; }
 .change s { color: var(--soft); font-weight: 400; margin-right: 8px; text-decoration-thickness: 1px; }
@@ -115,20 +115,20 @@ button { font: inherit; color: inherit; cursor: pointer; }
 .log li { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 main > section { position: relative; padding: clamp(88px, 12vw, 168px) var(--edge) 0; max-width: 1480px; margin: 0 auto; }
-.why { display: grid; gap: 28px; }
-.why h2 { max-width: 17em; }
-.why > p { max-width: 38em; color: var(--soft); }
+.measured, .changes { display: grid; gap: 24px; }
+.measured > p, .changes > .note { max-width: 42em; color: var(--soft); }
+.measured > p:not(.note) { font-size: 20px; }
 .bars { display: grid; gap: 10px; margin: 20px 0 12px; }
-.bars li { display: grid; grid-template-columns: calc(var(--size) / 4270 * 62%) 1fr; align-items: center; gap: 18px; min-height: 52px; }
-.bars li::before { content: ''; grid-area: 1 / 1; height: 52px; background: var(--scene-slab); border-radius: var(--round); transform-origin: left; }
-.bars b { grid-area: 1 / 1; padding-left: 16px; color: var(--ground); font-weight: 640; font-variant-numeric: tabular-nums; }
-.bars span { grid-area: 1 / 2; color: var(--soft); line-height: 1.35; }
+.bars li { display: grid; grid-template-columns: calc(var(--size) / 9927 * 62%) max-content 1fr; align-items: center; gap: 18px; }
+.bars li::before { content: ''; height: 44px; background: var(--scene-slab); border-radius: var(--round); }
+.bars b { font-weight: 640; font-variant-numeric: tabular-nums; }
+.bars span { color: var(--soft); line-height: 1.35; }
 .bars .ours::before { background: var(--accent); }
-.bars .ours b { color: var(--on-accent); }
 .bars .ours span { color: var(--ink); }
 .reasons { display: grid; grid-template-columns: 1.25fr 1fr 1fr; gap: 20px 44px; max-width: 1180px; color: var(--soft); }
 .reasons strong { display: block; color: var(--ink); font-weight: 640; }
-.why .note { font-size: 15px; }
+.reasons code { color: var(--ink); }
+.note { font-size: 15px; }
 
 .any { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 24px clamp(32px, 6vw, 104px); align-items: start; }
 .any h2 { grid-area: 1 / 1; }
@@ -166,10 +166,11 @@ footer { display: flex; justify-content: space-between; gap: 20px; padding: clam
   .log li:nth-last-child(n + 3) { display: none; }
   .reasons, .any { grid-template-columns: 1fr; }
   .any h2, .any .code, .any > p { grid-area: auto; }
-  .bars li { grid-template-columns: calc(var(--size) / 4270 * 100%); gap: 4px; }
-  .bars li::before, .bars b { height: 40px; grid-area: 1 / 1; line-height: 40px; }
-  .bars span { grid-area: 2 / 1; width: calc(100vw - 2 * var(--edge)); margin-bottom: 10px; }
-  .copy { position: static; margin: 0 0 16px 24px; }
+  .bars { gap: 16px; }
+  .bars li { grid-template-columns: max-content 1fr; gap: 6px 12px; }
+  .bars li::before { grid-column: 1 / -1; width: calc(var(--size) / 9927 * 100%); height: 28px; }
+  .code pre, .install .code pre { font-size: 12.5px; padding: 20px 18px; white-space: pre-wrap; }
+  .copy { position: static; margin: 0 0 16px 18px; }
   .top nav a[href='#install'] { display: none; }
 }
 [data-scene='off'] .track { display: none; }
