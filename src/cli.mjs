@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { readFileSync } from 'node:fs'
 import { parseArgs } from 'node:util'
-import { about, call, ensureGate, waitForClose } from './client.mjs'
+import { about, call, ensureGate, isClosed, stopGate } from './client.mjs'
 import { VERSION } from './gate.mjs'
 import { lastLines } from './project.mjs'
 import { places } from './places.mjs'
@@ -52,10 +52,8 @@ const commands = {
   sleep: async () => { const copy = await call('sleep', which); say(copy, `${copy.id} is asleep`) },
   rm: async () => { const copy = await call('remove', which); say(copy, `${copy.id} was forgotten`) },
   stop: async () => {
-    if (await about()) {
-      await call('stop')
-      await waitForClose()
-    }
+    const open = await about()
+    if (open) await stopGate(open.pid)
     say({}, 'The gate is closed')
   }
 }
@@ -68,8 +66,7 @@ else if (values.help || !Object.hasOwn(commands, command)) {
   try {
     await commands[command]()
   } catch (error) {
-    const closed = ['ENOENT', 'ECONNREFUSED'].includes(error.code)
-    console.error(closed ? 'No copy is running yet. Run "ods up" in a project folder.' : error.message)
+    console.error(isClosed(error) ? 'No copy is running yet. Run "ods up" in a project folder.' : error.message)
     process.exitCode = 1
   }
 }

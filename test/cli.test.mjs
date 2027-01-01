@@ -1,13 +1,15 @@
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
+import { once } from 'node:events'
 import { mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
+import { createServer } from 'node:http'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 import { call } from '../src/client.mjs'
 import { places } from '../src/places.mjs'
 import { freePort } from '../src/runner.mjs'
-import { atEnd, get, isAlive, project, tempFolder, until } from './helpers.mjs'
+import { atEnd, get, isAlive, project, tempFolder, until, wait } from './helpers.mjs'
 
 const CLI = fileURLToPath(new URL('../src/cli.mjs', import.meta.url))
 
@@ -52,6 +54,43 @@ test('a gate that was killed leaves nothing behind for the next one', async (t) 
   await ods(dir, 'up')
   await until(() => !isAlive(pid), 'the server left behind is gone')
   assert.equal((await get({ port }, 'cart.shop.localhost')).status, 200)
+})
+
+const olderGate = async (t, home) => {
+  let closing = false
+  const gate = createServer((request, response) => {
+    if (closing) {
+      response.writeHead(200, { 'content-length': 100 })
+      response.write('{')
+      return setTimeout(() => response.destroy(), 20)
+    }
+    response.end(JSON.stringify({ version: '0.0.1', pid: 1 }))
+    if (request.url !== '/stop') return
+    closing = true
+    setTimeout(() => { gate.close(); gate.closeAllConnections() }, 300)
+  })
+  gate.listen(places(home).door)
+  await once(gate, 'listening')
+  atEnd(t, { last: 0, ending: () => gate.close() })
+}
+
+test('an older gate gives its place to this one, even when many ask at once', async (t) => {
+  const { root, home, port, ods } = await setUp(t)
+  await olderGate(t, home)
+  const names = ['cart', 'menu', 'desk', 'lamp']
+  const said = await Promise.all(names.map((name) => ods(project(join(root, name)), 'up')))
+  assert.deepEqual(said, names.map((name) => ({ code: 0, out: `http://${name}.shop.localhost:${port}`, err: '' })))
+  assert.equal((await get({ port }, 'lamp.shop.localhost')).status, 200)
+})
+
+test('a gate closes only when it is the one that was asked', async (t) => {
+  const { root, home, ods } = await setUp(t)
+  await ods(project(join(root, 'cart')), 'up')
+  const at = places(home)
+  const { pid } = await call('about', {}, at)
+  await call('stop', { pid: pid + 1 }, at)
+  await wait(100)
+  assert.equal((await call('about', {}, at)).pid, pid)
 })
 
 test('the gate belongs to nobody: it carries nothing of who opened it', async (t) => {

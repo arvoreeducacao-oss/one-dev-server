@@ -84,7 +84,7 @@ export const openGate = async ({ at = places(), settings = readSettings(at.setti
     sleep: async (said) => { const copy = find(said); await keeper.sleep(keeper.seatOf(copy), 'asked by a person'); return { id: copy.id } },
     remove: async (said) => { const copy = find(said); await forget(copy); return { id: copy.id } },
     log: (said) => { const copy = find(said); return { id: copy.id, path: keeper.logOf(copy) } },
-    stop: () => { setImmediate(close); return {} }
+    stop: ({ pid = process.pid }) => { if (pid === process.pid) setImmediate(close); return {} }
   }
 
   const control = createServer(async (request, response) => {
