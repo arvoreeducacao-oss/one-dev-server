@@ -14,7 +14,7 @@ Other agents work on this computer too. Do not run `next dev`, `npm run dev` or 
 
 If the page does not open, run `one-dev-server logs`. If the answer says that the server did not open, fix the reason and open the address again.
 
-If the command does not exist, ask how the team installs it. Do not run `npx one-dev-server`: the package is `@arvoretech/one-dev-server`, and the short name on npm is not ours.
+If the command does not exist, install it with `npm install --global @arvoretech/one-dev-server`, or ask how the team installs it. Do not run `npx one-dev-server`: the package is `@arvoretech/one-dev-server`, and the short name on npm is not ours.
 
 Useful:
 
@@ -24,7 +24,7 @@ Useful:
 
 If the project has `"shared": true` in `oneDevServer`, one Next.js process serves all the copies:
 
-- Do not install the dependencies in your copy if they are the same as in the main folder. The server uses the ones that are there. Install them only if you changed `package.json` or the lockfile.
+- Do not install the dependencies in your copy if they are the same as in the main folder. The server uses the ones that are there. Install them only if you changed `package.json` or the lockfile, or if `one-dev-server ls` says that no copy has them: then one copy installs, and the others use it.
 - An error, a reload or an edit of another copy does not reach your page. Look for the cause of an error in your own files first.
 - The logs of the server show the lines of all the copies. The paths have the form `.one-dev-server/<key>/v/<version>/src/...`: the file to edit is `src/...` in your copy, never the one inside `.one-dev-server`.
 
