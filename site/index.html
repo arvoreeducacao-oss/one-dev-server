@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>one-dev-server: one port for every worktree</title>
-<meta name="description" content="A reverse proxy that starts a worktree's dev server when you open its address, and stops it when nobody looks.">
-<meta property="og:title" content="one-dev-server: one port for every worktree">
-<meta property="og:description" content="A reverse proxy that starts a worktree's dev server when you open its address, and stops it when nobody looks.">
+<title>one-dev-server: one Next.js process for every worktree</title>
+<meta name="description" content="Worktrees are almost the same files. Each file is compiled once, and every worktree keeps its own address.">
+<meta property="og:title" content="one-dev-server: one Next.js process for every worktree">
+<meta property="og:description" content="Worktrees are almost the same files. Each file is compiled once, and every worktree keeps its own address.">
 <meta property="og:image" content="https://arvoreeducacao-oss.github.io/one-dev-server/cover.png">
 <meta property="og:type" content="website">
 <meta name="twitter:card" content="summary_large_image">
@@ -39,74 +39,66 @@
 
     <section class="step hero">
       <div class="words">
-        <h1 data-t="hero.title">One port for every worktree</h1>
-        <p data-t="hero.text">A reverse proxy that starts a worktree's dev server when you open its address, and stops it when nobody looks.</p>
+        <h1 data-t="hero.title">One Next.js for every worktree</h1>
+        <p data-t="hero.text">Worktrees are almost the same files. Each file is compiled once, and every worktree keeps its own address.</p>
         <p class="actions">
           <a class="button" href="https://github.com/arvoreeducacao-oss/one-dev-server" data-t="hero.code">See the code</a>
-          <a class="plain" href="#after" data-t="hero.why">Why not one process?</a>
+          <a class="plain" href="#after" data-t="hero.memory">How much memory?</a>
         </p>
       </div>
     </section>
 
     <section class="step">
       <div class="words">
-        <h2 data-t="problem.title">Four agents, four servers, 4.3 GB</h2>
-        <p data-t="problem.text">Each agent works in its own git worktree and runs its own <code>next dev</code> on the next free port. Nobody turns them off. Each block here is 128 MB of memory.</p>
+        <h2 data-t="problem.title">Four servers, 5.4 GB</h2>
+        <p data-t="problem.text">Each agent works in its own git worktree and runs its own <code>next dev</code>. Each server compiles the whole project and keeps it in memory. Each block here is 128 MB.</p>
       </div>
     </section>
 
     <section class="step">
       <div class="words">
         <h2 data-t="port.title">One process listens on port 4400</h2>
-        <p data-t="port.text">Every name that ends in <code>.localhost</code> already points to your own machine, so all the addresses reach the same process. It reads the <code>Host</code> header to know which folder you want.</p>
+        <p data-t="port.text">Every name that ends in <code>.localhost</code> already points to your own machine, so all the addresses reach the same process. It reads the <code>Host</code> header to know which worktree you want.</p>
       </div>
     </section>
 
     <section class="step">
       <div class="words">
-        <h2 data-t="wake.title">No server yet? The request waits</h2>
-        <p data-t="wake.text">The proxy asks the system for a free port and runs <code>next dev</code> in that folder. When the port accepts a connection, the request goes through and the answer streams back.</p>
-        <p data-t="wake.more">Next.js is not patched or intercepted. It is a normal child process.</p>
+        <h2 data-t="merge.title">Four servers become one</h2>
+        <p data-t="merge.text">The proxy starts one <code>next dev</code> for the project. It adds the name of the worktree to each request, and a rewrite sends the request to the routes of that worktree.</p>
+        <dl class="change">
+          <div><dt data-t="merge.memory">Memory</dt><dd><s data-n>5.4 GB</s> <span data-n>1.7 GB</span></dd></div>
+          <div><dt data-t="merge.open">One more worktree opens in</dt><dd><s data-n>8.0 s</s> <span data-n>2.6 s</span></dd></div>
+        </dl>
       </div>
     </section>
 
     <section class="step">
       <div class="words">
-        <h2 data-t="live.title">Live reload takes the same road</h2>
-        <p data-t="live.text">The WebSocket of Fast Refresh passes through the proxy. Save a file and the open page changes, as it does on <code>localhost:3000</code>.</p>
+        <h2 data-t="file.title">The same file exists once</h2>
+        <p data-t="file.text">Each file gets a name from its content and from everything it imports, as git does with a folder. The same name is one file for the compiler, no matter how many worktrees have it.</p>
+      </div>
+    </section>
+
+    <section class="step">
+      <div class="words">
+        <h2 data-t="edit.title">An edit makes one new version</h2>
+        <p data-t="edit.text">Only that file, and the files that import it, are written and compiled again. The page of this worktree changes, and the others do not reload.</p>
       </div>
     </section>
 
     <section class="step">
       <div class="words">
         <h2 data-t="sleep.title">Two quiet minutes and the memory is back</h2>
-        <p data-t="sleep.text"><code>SIGTERM</code> goes to the whole process group. The compiled cache stays on disk.</p>
+        <p data-t="sleep.text"><code>SIGTERM</code> goes to the whole process group. The compiled cache stays on disk, and the next request starts the server again.</p>
         <p data-t="sleep.more">A forgotten tab does not wake it: the proxy keeps the browser's side of the WebSocket open and silent, so the page never tries to reconnect.</p>
-      </div>
-    </section>
-
-    <section class="step">
-      <div class="words">
-        <h2 data-t="again.title">The second time costs half</h2>
-        <p data-t="again.text">Half of that first memory was left over from compiling. A new process that reads the cache from disk skips the work: the same four copies fit in 2 GB, and each opens in about 4 seconds.</p>
-      </div>
-    </section>
-
-    <section class="step">
-      <div class="words">
-        <h2 data-t="share.title">What the copies share is the compiled work</h2>
-        <p data-t="share.text">A new worktree can start from the cache of another one. The files are hard-linked, so nothing is compiled twice.</p>
-        <dl class="change">
-          <div><dt data-t="share.time">First open</dt><dd><s data-n>16.7 s</s> <span data-n>5.1 s</span></dd></div>
-          <div><dt data-t="share.cpu">Processor time</dt><dd><s data-n>34.3 s</s> <span data-n>9.4 s</span></dd></div>
-        </dl>
       </div>
     </section>
 
     <section class="step last">
       <div class="words">
         <h2 data-t="try.title">Open them yourself</h2>
-        <p data-t="try.text">Three copies may be awake here. Open the fourth, and the one unused for longest leaves. Ten quiet minutes last ten seconds.</p>
+        <p data-t="try.text">The first one starts the server, and the others join it. Click an open one again to save a file in it. Ten quiet minutes last ten seconds.</p>
         <div class="copies">
           <button type="button" data-copy><b>main</b><span class="state"></span></button>
           <button type="button" data-copy><b>new-cart</b><span class="state"></span></button>
@@ -118,25 +110,31 @@
     </section>
   </div>
 
-  <section class="why" id="after">
-    <h2 data-t="why.title">Why not put every copy in one Node process?</h2>
-    <p data-t="why.text">We tried it. It uses less memory on the first open, and then it breaks: Next.js keeps state that belongs to the whole process.</p>
+  <section class="measured" id="after">
+    <h2 data-t="measured.title">32 worktrees in 2.8 GB</h2>
+    <p data-t="measured.text">With one server for each worktree, the same machine was full at ten.</p>
     <ul class="bars">
-      <li style="--size: 4270"><b data-n>4,270 MB</b><span data-t="why.first">four processes, first open</span></li>
-      <li style="--size: 2084"><b data-n>2,084 MB</b><span data-t="why.one">one process, first open</span></li>
-      <li style="--size: 3739"><b data-n>3,739 MB</b><span data-t="why.leak">one process, after closing and opening one copy three times</span></li>
-      <li style="--size: 2045" class="ours"><b data-n>2,045 MB</b><span data-t="why.again">four processes, opened again from the disk cache</span></li>
+      <li style="--size: 5449"><b data-n>5,449 MB</b><span data-t="measured.four">4 worktrees, 4 servers</span></li>
+      <li style="--size: 1698" class="ours"><b data-n>1,698 MB</b><span data-t="measured.fourInOne">4 worktrees, 1 server</span></li>
+      <li style="--size: 9927"><b data-n>9,927 MB</b><span data-t="measured.eight">8 worktrees, 8 servers</span></li>
+      <li style="--size: 1846" class="ours"><b data-n>1,846 MB</b><span data-t="measured.eightInOne">8 worktrees, 1 server</span></li>
+      <li style="--size: 2806" class="ours"><b data-n>2,806 MB</b><span data-t="measured.allInOne">32 worktrees, 1 server</span></li>
     </ul>
+    <p class="note" data-t="measured.note">Measured with a real Next.js 16.5 app and five pages open in each worktree, on a Linux machine with 4 cores and 16&nbsp;GB. Each number is the middle of three runs.</p>
+  </section>
+
+  <section class="changes">
+    <h2 data-t="changes.title">Next.js changes in memory, not on disk</h2>
     <div class="reasons">
-      <p data-t="why.a"><strong>Closing one copy broke the others.</strong> They answered 500, and its memory never came back.</p>
-      <p data-t="why.b"><strong>One <code>process.env</code> and one working folder for all.</strong> A copy reads the settings of another.</p>
-      <p data-t="why.c"><strong>A process that leaves gives everything back.</strong> It is the one thing that a shared process cannot do.</p>
+      <p data-t="changes.a"><strong>Nothing in <code>node_modules</code>.</strong> When this server starts, a few lines of two Next.js files change in memory. They keep the errors and the reloads of one worktree in its own tabs.</p>
+      <p data-t="changes.b"><strong>Only in versions that we tested.</strong> With any other, each worktree goes back to its own server, and <code>ls</code> says why.</p>
+      <p data-t="changes.c"><strong>Nothing in production.</strong> <code>next build</code> never sees any of this.</p>
     </div>
-    <p class="note" data-t="why.note">Measured with a real Next.js 16.5 app on a Linux machine with 4 cores and 16&nbsp;GB. The proxy itself uses about 42 MB.</p>
+    <p class="note" data-t="changes.note">One thing is slower. The first change to a file that every page imports took 2.5 s, against 0.6 s in a server of its own. The next ones take the same time.</p>
   </section>
 
   <section class="any">
-    <h2 data-t="any.title">Next.js needs no setup. Any other server needs one line.</h2>
+    <h2 data-t="any.title">One line for Next.js, one line for any other server</h2>
     <div class="code" data-tabs>
       <div role="tablist" aria-label="Server">
         <button type="button" role="tab" id="tab-next" aria-controls="code-next" aria-selected="true">Next.js</button>
@@ -144,11 +142,12 @@
         <button type="button" role="tab" id="tab-nest" aria-controls="code-nest" aria-selected="false" tabindex="-1">NestJS</button>
         <button type="button" role="tab" id="tab-two" aria-controls="code-two" aria-selected="false" tabindex="-1">Web + API</button>
       </div>
-      <pre id="code-next" role="tabpanel" aria-labelledby="tab-next" tabindex="0"><code>// next.config.ts, optional: a new worktree
-// starts from the cache of another one
-experimental: {
-  turbopackSeedCacheFromWorktree: true
-}</code></pre>
+      <pre id="code-next" role="tabpanel" aria-labelledby="tab-next" tabindex="0"><code>// package.json
+"oneDevServer": {
+  "shared": true
+}
+
+// without it, each worktree has its own server</code></pre>
       <pre id="code-vite" role="tabpanel" aria-labelledby="tab-vite" tabindex="0" hidden><code>// package.json
 "oneDevServer": {
   "command": "vite --port {port} --strictPort"
@@ -166,16 +165,16 @@ experimental: {
   "env": { "API_URL": "{api.url}" }
 }</code></pre>
     </div>
-    <p data-t="any.text">It starts a command, waits for the port and passes bytes. This page was built behind it, with Vite.</p>
+    <p data-t="any.text">Vite and NestJS keep one server for each worktree. It starts when you open the address and stops when nobody looks.</p>
   </section>
 
   <section class="install" id="install">
     <h2 data-t="install.title">Install</h2>
     <div class="code">
-      <pre tabindex="0"><code>npm install --global github:arvoreeducacao-oss/one-dev-server
+      <pre tabindex="0"><code>npm i -g @arvoretech/one-dev-server
 cd ~/wt/new-cart
 one-dev-server up</code></pre>
-      <button type="button" class="copy" data-copy-text="npm install --global github:arvoreeducacao-oss/one-dev-server" data-t="install.copy">Copy</button>
+      <button type="button" class="copy" data-copy-text="npm i -g @arvoretech/one-dev-server" data-t="install.copy">Copy</button>
     </div>
     <p data-t="install.text">Node 22 or newer, on macOS or Linux. It has no dependencies, listens only on your computer and comes with a skill that teaches a coding agent to use the address.</p>
   </section>

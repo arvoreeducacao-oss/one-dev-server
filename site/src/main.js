@@ -80,7 +80,7 @@ const areaOf = (step, { width, height }) => {
   const top = words.firstElementChild.offsetTop
   words.style.setProperty('--text-top', `${top}px`)
   if (width >= 900) return { left: right + 40, right: width - left / 2, top: 140, bottom: height - 64 }
-  return { left: 34, right: width - 34, top: 112, bottom: Math.max(260, top - 30) }
+  return { left: 66, right: width - 26, top: 112, bottom: Math.max(260, top - 30) }
 }
 
 const tags = new Map()

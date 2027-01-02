@@ -25,7 +25,7 @@ http://shop-new-cart.shop.localhost:4400
 Node 22 or newer, on macOS or Linux. It has no dependencies and runs nothing when it is installed.
 
 ```
-npm install --global github:arvoreeducacao-oss/one-dev-server
+npm install --global @arvoretech/one-dev-server
 ```
 
 ## How it works
@@ -78,6 +78,7 @@ Remove `"shared": true` and everything goes back to one server for each worktree
 ### Good to know about it
 
 - The first edit of a file that every page uses, like the root layout or the global styles, makes a new version of all the files above it. The open pages of that worktree compile once more, and the next edits of the same file are quick again.
+- The first edit of a file that worktrees still share can reload the page of that worktree once. The next edits change it in place.
 - When many worktrees save at the same moment, one process does the work of all of them. Each edit takes longer than it would in a server of its own.
 - What a module keeps in memory, like a cache in a variable, is shared by the worktrees that use the same version of that file.
 - The helpers in `services`, and the values of `env` with words like `{url}` and `{api.url}`, belong to each worktree. The code reads them from `process.env` while it answers a request.
