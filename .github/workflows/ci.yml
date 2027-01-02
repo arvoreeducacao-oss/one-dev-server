@@ -54,9 +54,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { os: ubuntu-latest, next: 16.5.3 }
-          - { os: ubuntu-latest, next: 16.4.5 }
-          - { os: macos-latest, next: 16.5.3 }
+          - { os: ubuntu-latest, next: 16.5.3, node: 24 }
+          - { os: ubuntu-latest, next: 16.5.3, node: 22 }
+          - { os: ubuntu-latest, next: 16.4.5, node: 22 }
+          - { os: macos-latest, next: 16.5.3, node: 22 }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 15
     env:
@@ -67,7 +68,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
-          node-version: 24
+          node-version: ${{ matrix.node }}
       - run: npm run test:shared
   any:
     runs-on: ubuntu-latest

@@ -1,6 +1,6 @@
 {
   "name": "@arvoretech/one-dev-server",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "description": "One port and one Next.js process for every git worktree. It starts when its address is opened and stops when nobody looks.",
   "keywords": [
     "dev-server",

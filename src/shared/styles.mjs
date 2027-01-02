@@ -2,10 +2,11 @@ import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { dirname, join } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { editModules } from './edits.mjs'
 
 const CACHE = /\/@alloc\/quick-lru\/index\.js$/
-const PLUGIN = /\/@tailwindcss\/postcss\/dist\/index\.(m?js)$/
+const PLUGIN = /\/@tailwindcss\/postcss\/dist\/index\.js$/
+const IMPORTED = /(\/@tailwindcss\/postcss\/dist\/index)\.mjs$/
 const KEY = 'one-dev-server.styles'
 const KEEPER = `globalThis[Symbol.for('${KEY}')]`
 const RESTS_MS = 60_000
@@ -63,20 +64,19 @@ export const createKeeper = ({ claims, rests = RESTS_MS, keeps = KEEPS_MS, owner
   return { use, forget, follow, wrap }
 }
 
-export const editStyles = (url, read) => {
-  if (CACHE.test(url)) return { format: 'commonjs', source: `${read()}\n;module.exports = ${KEEPER}.follow(module.exports)\n` }
-  const [, end] = PLUGIN.exec(url) ?? []
-  if (end === 'js') return { format: 'commonjs', source: `${read()}\n;module.exports = ${KEEPER}.wrap(module.exports)\n` }
-  if (end === 'mjs') return { format: 'module', source: `import own from ${JSON.stringify(`${url}?own`)}\nexport default ${KEEPER}.wrap(own)\n` }
+const editStyles = (path, text) => {
+  const how = CACHE.test(path) ? 'follow' : PLUGIN.test(path) ? 'wrap' : null
+  return how ? `${text}\n;module.exports = ${KEEPER}.${how}(module.exports)\n` : undefined
 }
 
 export const keepStyles = (script) => {
   const keeper = createKeeper({ claims: join(dirname(script), 'one-dev-server-styles') })
   globalThis[Symbol.for(KEY)] = keeper
+  editModules(editStyles)
   registerHooks({
-    load: (url, context, next) => {
-      const edited = editStyles(url, () => readFileSync(fileURLToPath(url), 'utf8'))
-      return edited ? { ...edited, shortCircuit: true } : next(url, context)
+    resolve: (name, context, next) => {
+      const said = next(name, context)
+      return IMPORTED.test(said.url) ? { ...said, url: said.url.replace(IMPORTED, '$1.js'), format: 'commonjs' } : said
     }
   })
   return keeper

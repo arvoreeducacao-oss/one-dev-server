@@ -1,8 +1,8 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { readdirSync, rmSync } from 'node:fs'
 import { createServer, Server } from 'node:http'
-import { registerHooks } from 'node:module'
 import { join } from 'node:path'
+import { editModules } from './edits.mjs'
 import { EDITED, editNext } from './next-edits.mjs'
 import { cleanWhenIdle } from './rest.mjs'
 import { keepStyles } from './styles.mjs'
@@ -245,12 +245,9 @@ if (process.argv[1]?.includes('[turbopack-node]')) cleanWhenIdle({ forget: keepS
 
 const endings = EDITED.map((file) => `/next/${file}`)
 
-registerHooks({
-  load: (url, context, next) => {
-    const said = next(url, context)
-    const at = endings.findIndex((ending) => url.endsWith(ending))
-    if (at < 0) return said
-    if (at === 0) listen(process.env.ONE_DEV_SERVER_LINK)
-    return { ...said, source: editNext(EDITED[at], String(said.source)) }
-  }
+editModules((path, text) => {
+  const at = endings.findIndex((ending) => path.endsWith(ending))
+  if (at < 0) return
+  if (at === 0) listen(process.env.ONE_DEV_SERVER_LINK)
+  return editNext(EDITED[at], text)
 })
