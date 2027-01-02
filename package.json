@@ -1,6 +1,6 @@
 {
   "name": "@arvoretech/one-dev-server",
-  "version": "0.3.2",
+  "version": "0.3.3",
   "description": "One port and one Next.js process for every git worktree. It starts when its address is opened and stops when nobody looks.",
   "keywords": [
     "dev-server",
@@ -12,7 +12,7 @@
     "coding-agents",
     "localhost"
   ],
-  "homepage": "https://arvoreeducacao-oss.github.io/one-dev-server/",
+  "homepage": "https://github.com/arvoreeducacao-oss/one-dev-server#readme",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/arvoreeducacao-oss/one-dev-server.git"

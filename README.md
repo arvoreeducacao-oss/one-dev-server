@@ -7,8 +7,6 @@ One port for every worktree, and one Next.js process for all of them. A reverse 
   <img alt="Four worktrees each run their own next dev and use 5.4 GB. Then one process listens on port 4400, reads the Host header and passes every worktree to one next dev that uses 1.7 GB. Files that are equal in the worktrees are compiled once, an edit makes one new version and reloads only its worktree, and after two quiet minutes the server stops." src="https://raw.githubusercontent.com/arvoreeducacao-oss/one-dev-server/main/media/road-light.webp" width="1100">
 </picture>
 
-**[See it step by step, in 3D](https://arvoreeducacao-oss.github.io/one-dev-server/)**
-
 Coding agents work in parallel, each one in its own git worktree. Each worktree starts its own `next dev`, on its own port, and nobody turns it off. Ten agents later the computer has ten servers, most of them idle.
 
 ```
@@ -174,7 +172,7 @@ Run `one-dev-server stop` after a change.
 
 ## Development
 
-`npm test` runs the gate against small servers. `npm run test:shared`, `npm run test:next` and `npm run test:any` open real Next.js, NestJS and Vite projects in Chrome. The page lives in `site/` and runs behind its own gate: `cd site && npm ci --ignore-scripts && one-dev-server up`.
+`npm test` runs the gate against small servers. `npm run test:shared`, `npm run test:next` and `npm run test:any` open real Next.js, NestJS and Vite projects in Chrome.
 
 ## License
 
