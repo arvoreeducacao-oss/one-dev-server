@@ -71,7 +71,8 @@ for (const [kind, load] of [['import', "(await import('@tailwindcss/postcss')).d
   })
 }
 
-test('a style stays in one worker, and a style nobody uses leaves it', async (t) => {
+test('a style stays in one worker, and a style nobody uses leaves it', (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
   const dir = project(t)
   const from = join(dir, 'all.css')
   const open = (owner, keeps) => {
@@ -81,23 +82,23 @@ test('a style stays in one worker, and a style nobody uses leaves it', async (t)
     const use = (path, text) => { cache.set(`${path}::false`, { mtimes: new Map([[path, 1]]) }); keeper.use(path, text) }
     return { cache, use, forget: keeper.forget }
   }
-  const rest = () => new Promise((done) => setTimeout(done, 30))
+  const rest = () => t.mock.timers.tick(30)
   const one = open('1')
   const two = open('2')
   one.use(from, 'a')
   two.use(from, 'a')
   assert.equal(one.forget(), false)
-  await rest()
+  rest()
   assert.equal(one.forget(), true)
   assert.equal(two.forget(), false)
   assert.deepEqual([one.cache.size, two.cache.size], [0, 1])
   rmSync(from)
-  await rest()
+  rest()
   assert.equal(two.forget(), true)
   assert.equal(two.cache.size, 0)
   const brief = open('3', 10)
   writeFileSync(from, '')
   brief.use(from, 'a')
-  await rest()
+  rest()
   assert.equal(brief.forget(), true)
 })
